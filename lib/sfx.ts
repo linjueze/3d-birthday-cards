@@ -291,38 +291,52 @@ export function playUiTickSound(pitch = 1, pan = 0) {
   });
 }
 
-/** Spatial cardstock fan slide when cycling gallery templates (stereo-panned + directional pitch). */
-export function playCardSwitchSound(dir: 1 | -1, index: number, total: number) {
-  haptic(6);
-  const pan = total > 1 ? ((index / (total - 1)) - 0.5) * 0.65 : 0;
-  withAudio((eng, now) => {
-    const p = jitter(dir > 0 ? 1.07 : 0.92, 0.03);
-    // Warm thick cardstock edge glide
-    noiseBurst(eng, now, 0.105, {
-      pink: true,
-      filterType: "bandpass",
-      freqStart: (dir > 0 ? 920 : 1750) * p,
-      freqEnd: (dir > 0 ? 2350 : 980) * p,
-      q: 1.25,
-      vol: 0.26,
-      attack: 0.016,
-      shape: "swell",
-      pan,
-      reverb: 0.26,
-    });
-    // Crisp tactile settle click
-    noiseBurst(eng, now + 0.016, 0.015, {
+/** Precision Magnetic Clasp Box (Preset D): crisp AirPods-style micro-mechanical pop / lock. */
+function magneticClasp(
+  eng: AudioEngine,
+  now: number,
+  { ascending = true, pitch = 1, pan = 0, vol = 1 }: { ascending?: boolean; pitch?: number; pan?: number; vol?: number } = {},
+) {
+  const p = jitter(pitch, 0.03);
+  if (ascending) {
+    noiseBurst(eng, now, 0.014, {
       pink: false,
       filterType: "bandpass",
-      freqStart: 2250 * p,
+      freqStart: 2400 * p,
+      freqEnd: 3200 * p,
+      q: 2.2,
+      vol: 0.22 * vol,
+      attack: 0.0015,
+      shape: "percussive",
+      pan,
+      reverb: 0.14,
+    });
+    tone(eng, now, 0.036, 360 * p, 620 * p, 0.11 * vol, "sine", pan, 0.22);
+    tone(eng, now + 0.022, 0.045, 760 * p, 1080 * p, 0.045 * vol, "triangle", pan, 0.25);
+  } else {
+    noiseBurst(eng, now, 0.012, {
+      pink: false,
+      filterType: "bandpass",
+      freqStart: 1900 * p,
+      freqEnd: 1100 * p,
       q: 2.0,
-      vol: 0.16,
-      attack: 0.002,
+      vol: 0.24 * vol,
+      attack: 0.0015,
       shape: "percussive",
       pan,
       reverb: 0.12,
     });
-    tone(eng, now + 0.014, 0.032, 275 * p, 128 * p, 0.068, "sine", pan, 0.12);
+    tone(eng, now, 0.032, 480 * p, 175 * p, 0.13 * vol, "sine", pan, 0.16);
+    tone(eng, now + 0.018, 0.048, 170 * p, 72 * p, 0.15 * vol, "triangle", pan, 0.14);
+  }
+}
+
+/** Spatial magnetic clasp when cycling gallery covers (stereo-panned + directional). */
+export function playCardSwitchSound(dir: 1 | -1, index: number, total: number) {
+  haptic(6);
+  const pan = total > 1 ? ((index / (total - 1)) - 0.5) * 0.65 : 0;
+  withAudio((eng, now) => {
+    magneticClasp(eng, now, { ascending: dir > 0, pitch: dir > 0 ? 1.04 : 0.96, pan, vol: 0.92 });
   });
 }
 
@@ -363,22 +377,11 @@ export function playPaperOpenSound(opening = true) {
   });
 }
 
-/** Soft linen paper swish when switching cardstock or covers in Editor. */
+/** Crisp magnetic clasp click when switching covers or paper cardstock in Editor (Preset D). */
 export function playPaperSwishSound(pitchScale = 1) {
   haptic(8);
   withAudio((eng, now) => {
-    const p = jitter(pitchScale, 0.035);
-    noiseBurst(eng, now, 0.18, {
-      pink: true,
-      filterType: "bandpass",
-      freqStart: 940 * p,
-      freqEnd: 2400 * p,
-      q: 1.1,
-      vol: 0.3,
-      attack: 0.028,
-      shape: "swell",
-      reverb: 0.28,
-    });
+    magneticClasp(eng, now, { ascending: pitchScale >= 1, pitch: pitchScale, vol: 0.95 });
   });
 }
 
@@ -428,23 +431,11 @@ export function playZoomDetentSound(zoomingIn: boolean) {
   });
 }
 
-/** Felt-desk drawer slide (ascending whisper on open, warm descending tuck on close). */
+/** Crisp magnetic clasp for opening/closing editor tool drawers (Preset D). */
 export function playDrawerSound(opening: boolean) {
   haptic(5);
   withAudio((eng, now) => {
-    const p = jitter(1, 0.03);
-    noiseBurst(eng, now, opening ? 0.095 : 0.08, {
-      pink: true,
-      filterType: "bandpass",
-      freqStart: (opening ? 840 : 1620) * p,
-      freqEnd: (opening ? 1980 : 720) * p,
-      q: 1.35,
-      vol: 0.21,
-      attack: 0.016,
-      shape: "swell",
-      reverb: 0.22,
-    });
-    tone(eng, now, 0.034, (opening ? 255 : 315) * p, (opening ? 360 : 205) * p, 0.05, "sine", 0, 0.16);
+    magneticClasp(eng, now, { ascending: opening, pitch: opening ? 1.02 : 0.96, vol: 0.78 });
   });
 }
 
