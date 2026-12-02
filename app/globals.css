@@ -88,6 +88,9 @@ button:disabled { cursor: default; }
 .pill-quiet { color: #4b3c38; background: #f6f1ee; border-color: #eee6e2; }
 .pill-quiet:hover:not(:disabled) { background: #eee3df; border-color: #e4d3cd; }
 .top-outbox { padding-inline: 17px; min-height: 39px; }
+.gallery-header-actions { display: inline-flex; align-items: center; gap: 8px; }
+.gallery-sfx-btn { width: 39px; height: 39px; border: 1px solid #e6dad5; background: #fffdfc; color: #5b4942; box-shadow: inset 0 1px 0 rgb(255 255 255 / 85%), 0 1px 2px rgb(42 26 20 / 4%); }
+.gallery-sfx-btn:hover { background: #f5edea; border-color: #dfc9c3; color: var(--accent-deep); }
 
 .icon-btn { display: inline-grid; place-items: center; width: 37px; height: 37px; padding: 0; flex: none; border: 0; border-radius: 50%; color: #685850; background: transparent; transition: background .16s var(--ease-snappy), color .16s var(--ease-snappy), transform .1s var(--ease-snappy); }
 .icon-btn:hover:not(:disabled) { color: var(--accent-deep); background: #f2e8e4; }

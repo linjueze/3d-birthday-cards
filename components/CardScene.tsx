@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { COVER_MANIFEST, COVER_PREVIEW_DATA_URI, coverArt, getInitialCoverBase, insideArt, linerArt, loadCoverBase, loadCoverPreview, loadInsideArt, STICKER_BASE_SIZE, stickerArt } from "@/lib/art";
 import { TEMPLATES, WAX_OPTIONS, type TemplateSlug } from "@/lib/cards";
 import { createStage, FALLBACK_TIMINGS, GALLERY_SLOTS, galleryOffset, isGallerySlotHidden, MAX_ZOOM, MIN_ZOOM, type SceneHit, type SceneProps, type SceneStage } from "@/lib/scene-stage";
+import { playCardWhooshSound, playZoomDetentSound } from "@/lib/sfx";
 import "@/lib/scene-fallback.css";
 
 type ActiveGesture = {
@@ -419,6 +420,7 @@ export default function CardScene(props: SceneProps) {
     if (active.moved) {
       if (!cancelled && active.hit.slug === props.draft.template && gpu && stage.current && performance.now() - active.lastTime < 90) {
         stage.current.fling(active.vx, active.vy);
+        playCardWhooshSound(active.vx);
       }
       return;
     }
@@ -427,8 +429,13 @@ export default function CardScene(props: SceneProps) {
       const now = performance.now();
       if (canZoom && now - lastTapTime.current < 270) {
         lastTapTime.current = 0;
-        if (zoom > 1.15) resetView();
-        else applyZoomTo(1.65);
+        if (zoom > 1.15) {
+          playZoomDetentSound(false);
+          resetView();
+        } else {
+          playZoomDetentSound(true);
+          applyZoomTo(1.65);
+        }
         return;
       }
       lastTapTime.current = now;
@@ -489,11 +496,11 @@ export default function CardScene(props: SceneProps) {
           role="group"
           aria-label="贺卡缩放控制"
         >
-          <button type="button" className="icon-btn" aria-label="缩小" title="缩小" disabled={zoom <= MIN_ZOOM + .01} onClick={() => applyZoomBy(1 / 1.25)}><ZoomOut size={15} /></button>
-          <button type="button" className="scene-zoom-pct" aria-label="重置缩放" title="点击复位视角" onClick={resetView}>{zoomPercent}%</button>
-          <button type="button" className="icon-btn" aria-label="放大查看细节" title="放大查看细节" disabled={zoom >= MAX_ZOOM - .01} onClick={() => applyZoomBy(1.25)}><ZoomIn size={15} /></button>
+          <button type="button" className="icon-btn" aria-label="缩小" title="缩小" disabled={zoom <= MIN_ZOOM + .01} onClick={() => { playZoomDetentSound(false); applyZoomBy(1 / 1.25); }}><ZoomOut size={15} /></button>
+          <button type="button" className="scene-zoom-pct" aria-label="重置缩放" title="点击复位视角" onClick={() => { if (zoom > 1.02) playZoomDetentSound(false); resetView(); }}>{zoomPercent}%</button>
+          <button type="button" className="icon-btn" aria-label="放大查看细节" title="放大查看细节" disabled={zoom >= MAX_ZOOM - .01} onClick={() => { playZoomDetentSound(true); applyZoomBy(1.25); }}><ZoomIn size={15} /></button>
           {zoom > 1.02 && (
-            <button type="button" className="icon-btn" aria-label="复位视角" title="复位视角" onClick={resetView}><RotateCcw size={14} /></button>
+            <button type="button" className="icon-btn" aria-label="复位视角" title="复位视角" onClick={() => { playZoomDetentSound(false); resetView(); }}><RotateCcw size={14} /></button>
           )}
         </div>
       )}

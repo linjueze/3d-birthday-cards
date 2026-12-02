@@ -4,7 +4,9 @@ import Link from "next/link";
 import { CakeSlice, Check, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { OUTBOX_KEY, OUTBOX_TOKEN_PATTERN, type Music } from "@/lib/cards";
-import { isSfxMuted } from "@/lib/sfx";
+import { getAudioEngine, playMusicBoxBell, playPaperOpenSound, playPianoPreviewNote, playWaxCrackSound } from "@/lib/sfx";
+
+export { playPaperOpenSound, playWaxCrackSound };
 
 export function Brand({ className = "" }: { className?: string }) {
   return <Link href="/" className={`brand ${className}`} aria-label="Birthday Cards · 生日信，返回首页">
@@ -120,128 +122,34 @@ export function parseCustomNotes(raw: string): [number, number][] {
 }
 
 export function previewNoteKey(token: string) {
-  if (typeof window === "undefined" || !window.AudioContext) return;
   const parsed = parseCustomNotes(token);
   const note = parsed[0]?.[0];
   if (!note) return;
-  try {
-    const ctx = new AudioContext();
-    void ctx.resume().then(() => {
-      bell(ctx, note + 12, ctx.currentTime + .01, .085);
-      setTimeout(() => { if (ctx.state !== "closed") void ctx.close().catch(() => {}); }, 900);
-    }).catch(() => { if (ctx.state !== "closed") void ctx.close().catch(() => {}); });
-  } catch { /* Audio unavailable */ }
-}
-
-function bell(context: AudioContext, note: number, when: number, volume: number) {
-  const fundamental = 440 * 2 ** ((note - 69) / 12);
-  for (const [multiple, amplitude, release] of [[1, .64, 1.25], [2.01, .22, .64], [3.98, .105, .33], [6.79, .035, .16]]) {
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.frequency.value = fundamental * multiple;
-    gain.gain.setValueAtTime(.0001, when);
-    gain.gain.exponentialRampToValueAtTime(volume * amplitude, when + .008);
-    gain.gain.exponentialRampToValueAtTime(.0001, when + release);
-    oscillator.connect(gain).connect(context.destination);
-    oscillator.start(when);
-    oscillator.stop(when + release + .02);
-  }
-}
-
-export function prepareSealSound() {
-  if (!window.AudioContext) return null;
-  try {
-    const context = new AudioContext();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const dispose = () => {
-      clearTimeout(timer);
-      if (context.state !== "closed") void context.close().catch(() => {});
-    };
-    void context.resume().catch(dispose);
-    return {
-      play() {
-        if (context.state !== "running") { dispose(); return; }
-        bell(context, 53, context.currentTime + .02, .09);
-        bell(context, 77, context.currentTime + .085, .025);
-        timer = setTimeout(dispose, 1500);
-      },
-      dispose,
-    };
-  } catch { return null; }
-}
-
-export function playWaxCrackSound() {
-  if (typeof window === "undefined" || !window.AudioContext) return;
-  try {
-    const context = new AudioContext();
-    void context.resume().then(() => {
-      const now = context.currentTime + .01;
-      const len = Math.floor(context.sampleRate * .07);
-      const buf = context.createBuffer(1, len, context.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * .22));
-      }
-      const noise = context.createBufferSource();
-      noise.buffer = buf;
-      const filter = context.createBiquadFilter();
-      filter.type = "bandpass";
-      filter.frequency.value = 1850;
-      filter.Q.value = 1.8;
-      const gain = context.createGain();
-      gain.gain.setValueAtTime(.18, now);
-      gain.gain.exponentialRampToValueAtTime(.0001, now + .075);
-      noise.connect(filter).connect(gain).connect(context.destination);
-      noise.start(now);
-      bell(context, 72, now + .04, .035);
-      bell(context, 79, now + .11, .025);
-      setTimeout(() => { if (context.state !== "closed") void context.close().catch(() => {}); }, 1400);
-    }).catch(() => { if (context.state !== "closed") void context.close().catch(() => {}); });
-  } catch { /* Audio unavailable */ }
-}
-
-export function playPaperOpenSound() {
-  if (typeof window === "undefined" || !window.AudioContext || isSfxMuted()) return;
-  try {
-    const context = new AudioContext();
-    void context.resume().then(() => {
-      const now = context.currentTime + .01;
-      const dur = .24;
-      const len = Math.floor(context.sampleRate * dur);
-      const buf = context.createBuffer(1, len, context.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        const t = i / len;
-        const env = Math.sin(Math.PI * t) * Math.pow(1 - t, .65);
-        data[i] = (Math.random() * 2 - 1) * env;
-      }
-      const noise = context.createBufferSource();
-      noise.buffer = buf;
-      const filter = context.createBiquadFilter();
-      filter.type = "bandpass";
-      filter.frequency.setValueAtTime(920, now);
-      filter.frequency.exponentialRampToValueAtTime(2100, now + dur * .65);
-      filter.Q.value = .95;
-      const gain = context.createGain();
-      gain.gain.setValueAtTime(.065, now);
-      gain.gain.exponentialRampToValueAtTime(.0001, now + dur);
-      noise.connect(filter).connect(gain).connect(context.destination);
-      noise.start(now);
-      setTimeout(() => { if (context.state !== "closed") void context.close().catch(() => {}); }, 600);
-    }).catch(() => { if (context.state !== "closed") void context.close().catch(() => {}); });
-  } catch { /* Audio unavailable */ }
+  playPianoPreviewNote(note);
 }
 
 export function useMusic(music: Music) {
   const [playing, setPlaying] = useState(false);
-  const player = useRef<{ context?: AudioContext; audio?: HTMLAudioElement; timer?: ReturnType<typeof setTimeout> } | null>(null);
+  const player = useRef<{ bus?: GainNode; audio?: HTMLAudioElement; timer?: ReturnType<typeof setTimeout>; active?: boolean } | null>(null);
   const cleanup = useCallback(() => {
     const current = player.current;
     if (!current) return;
+    current.active = false;
     player.current = null;
     clearTimeout(current.timer);
     if (current.audio) { current.audio.pause(); current.audio.removeAttribute("src"); }
-    if (current.context && current.context.state !== "closed") void current.context.close();
+    if (current.bus) {
+      const bus = current.bus;
+      try {
+        const now = bus.context.currentTime;
+        bus.gain.cancelScheduledValues(now);
+        bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), now);
+        bus.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+        window.setTimeout(() => { try { bus.disconnect(); } catch { /* Already disconnected. */ } }, 180);
+      } catch {
+        try { bus.disconnect(); } catch { /* Ignore. */ }
+      }
+    }
   }, []);
   const stop = useCallback(() => { cleanup(); setPlaying(false); }, [cleanup]);
   useEffect(() => () => cleanup(), [cleanup]);
@@ -254,7 +162,7 @@ export function useMusic(music: Music) {
       const audio = new Audio(src);
       audio.volume = .6;
       audio.loop = true;
-      player.current = { audio };
+      player.current = { audio, active: true };
       audio.addEventListener("error", () => { if (player.current?.audio === audio) stop(); }, { once: true });
       void audio.play().then(() => { if (player.current?.audio === audio) setPlaying(true); }).catch(() => {
         if (player.current?.audio === audio) stop();
@@ -265,28 +173,46 @@ export function useMusic(music: Music) {
     const sequence: readonly (readonly [number, number])[] = music.kind === "custom-notes"
       ? parseCustomNotes(music.notes)
       : MELODIES[music.kind];
-    if (!sequence.length || !window.AudioContext) return;
-    const context = new AudioContext();
-    player.current = { context };
+    const eng = getAudioEngine();
+    if (!sequence.length || !eng) return;
+
+    const bus = eng.ctx.createGain();
+    bus.gain.value = 1;
+    bus.connect(eng.dry);
+    const wetSend = eng.ctx.createGain();
+    wetSend.gain.value = 0.65;
+    bus.connect(wetSend);
+    wetSend.connect(eng.wet);
+
+    const session: { bus: GainNode; timer?: ReturnType<typeof setTimeout>; active: boolean } = { bus, active: true };
+    player.current = session;
+
     const playPhrase = () => {
-      if (player.current?.context !== context) return;
-      let at = context.currentTime + .07;
+      if (!session.active || player.current !== session) return;
+      let at = eng.ctx.currentTime + .06;
       sequence.forEach(([note, duration], index) => {
         if (note > 0) {
-          bell(context, note + 12, at, .075);
+          const pan = Math.max(-0.32, Math.min(0.32, (note - 65) / 24));
+          playMusicBoxBell(eng.ctx, bus, note + 12, at, .072, undefined, pan);
           if (index % 3 === 0) {
-            bell(context, note - 12, at + .045, .02);
+            playMusicBoxBell(eng.ctx, bus, note - 12, at + .045, .022, undefined, -pan * 0.6);
           }
         }
         at += duration;
       });
-      player.current.timer = setTimeout(playPhrase, (at - context.currentTime + .75) * 1000);
+      session.timer = setTimeout(playPhrase, Math.max(120, (at - eng.ctx.currentTime + .75) * 1000));
     };
-    void context.resume().then(() => {
-      if (player.current?.context !== context) return;
+
+    const launch = () => {
+      if (!session.active || player.current !== session) return;
       setPlaying(true);
       playPhrase();
-    }).catch(() => { if (player.current?.context === context) stop(); });
+    };
+    if (eng.ctx.state === "running") {
+      launch();
+    } else {
+      void eng.ctx.resume().then(launch).catch(() => { if (player.current === session) stop(); });
+    }
   }, [music, stop]);
 
   const toggle = useCallback(() => {

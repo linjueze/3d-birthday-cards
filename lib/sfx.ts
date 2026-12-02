@@ -34,372 +34,899 @@ export function haptic(pattern: number | number[]) {
   }
 }
 
-function withAudio(run: (ctx: AudioContext, now: number) => number) {
-  if (typeof window === "undefined" || !window.AudioContext || isSfxMuted()) return;
-  try {
-    const ctx = new AudioContext();
-    void ctx.resume().then(() => {
-      const ttl = run(ctx, ctx.currentTime + .008);
-      window.setTimeout(() => {
-        if (ctx.state !== "closed") void ctx.close().catch(() => {});
-      }, ttl);
-    }).catch(() => {
-      if (ctx.state !== "closed") void ctx.close().catch(() => {});
-    });
-  } catch {
-    // Web Audio unavailable.
+/**
+ * Shared singleton Web Audio studio engine (userinterface.wiki / @web-kits/audio architecture):
+ * - Single persistent AudioContext (zero spin-up latency, never hits browser 6-context cap).
+ * - Soft-knee DynamicsCompressor master bus (overlapping sounds never clip).
+ * - Subtle procedural 300ms warm paper-atelier stereo room reverb send.
+ * - Pre-generated reusable white & warm pink noise buffers (zero GC churn per click).
+ */
+type AudioEngine = {
+  ctx: AudioContext;
+  dry: GainNode;
+  wet: GainNode;
+  whiteNoise: AudioBuffer;
+  pinkNoise: AudioBuffer;
+};
+
+let engine: AudioEngine | null = null;
+
+function createNoiseBuffers(ctx: AudioContext) {
+  const len = Math.floor(ctx.sampleRate * 1.2);
+  const white = ctx.createBuffer(1, len, ctx.sampleRate);
+  const pink = ctx.createBuffer(1, len, ctx.sampleRate);
+  const wData = white.getChannelData(0);
+  const pData = pink.getChannelData(0);
+  // Paul Kellet pink-noise filter: dramatically warmer & more paper-like than raw white noise.
+  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    wData[i] = w;
+    b0 = 0.99886 * b0 + w * 0.0555179;
+    b1 = 0.99332 * b1 + w * 0.0750759;
+    b2 = 0.96900 * b2 + w * 0.1538520;
+    b3 = 0.86650 * b3 + w * 0.3104856;
+    b4 = 0.55000 * b4 + w * 0.5329522;
+    b5 = -0.7616 * b5 - w * 0.0168980;
+    pData[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11));
+    b6 = w * 0.115926;
   }
+  return { whiteNoise: white, pinkNoise: pink };
 }
 
-/** Soft linen paper swish when switching cardstock or flipping covers. */
-export function playPaperSwishSound(pitchScale = 1) {
-  haptic(8);
-  withAudio((ctx, now) => {
-    const dur = .19;
-    const len = Math.floor(ctx.sampleRate * dur);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buf.getChannelData(0);
+function createStudioImpulse(ctx: AudioContext): AudioBuffer {
+  const dur = 0.32;
+  const len = Math.floor(ctx.sampleRate * dur);
+  const impulse = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = impulse.getChannelData(ch);
+    let lp = 0;
     for (let i = 0; i < len; i++) {
       const t = i / len;
-      data[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * t) * Math.pow(1 - t, .55);
+      const env = Math.pow(1 - t, 2.85);
+      // Warm early reflections with progressive high-frequency air damping.
+      const raw = (Math.random() * 2 - 1) * env;
+      lp = lp * 0.62 + raw * 0.38;
+      data[i] = lp * (ch === 0 ? 0.95 : 1);
     }
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.setValueAtTime(1100 * pitchScale, now);
-    filter.frequency.exponentialRampToValueAtTime(2400 * pitchScale, now + dur * .7);
-    filter.Q.value = 1.1;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(.052, now);
-    gain.gain.exponentialRampToValueAtTime(.0001, now + dur);
-    src.connect(filter).connect(gain).connect(ctx.destination);
-    src.start(now);
-    return 480;
-  });
+  }
+  return impulse;
 }
 
-function noiseBuffer(ctx: AudioContext, dur: number, shape: (t: number) => number) {
-  const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) {
-    data[i] = (Math.random() * 2 - 1) * shape(i / len);
+export function getAudioEngine(): AudioEngine | null {
+  if (typeof window === "undefined") return null;
+  const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  if (engine && engine.ctx.state !== "closed") return engine;
+  try {
+    const ctx = new Ctx();
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -14;
+    compressor.knee.value = 16;
+    compressor.ratio.value = 4;
+    compressor.attack.value = 0.003;
+    compressor.release.value = 0.09;
+
+    const master = ctx.createGain();
+    master.gain.value = 0.96;
+
+    const dry = ctx.createGain();
+    dry.gain.value = 1;
+    dry.connect(compressor);
+
+    const wet = ctx.createGain();
+    wet.gain.value = 0.22;
+    const convolver = ctx.createConvolver();
+    convolver.buffer = createStudioImpulse(ctx);
+    wet.connect(convolver);
+    convolver.connect(compressor);
+
+    compressor.connect(master);
+    master.connect(ctx.destination);
+
+    const { whiteNoise, pinkNoise } = createNoiseBuffers(ctx);
+    engine = { ctx, dry, wet, whiteNoise, pinkNoise };
+    return engine;
+  } catch {
+    return null;
   }
-  return buf;
+}
+
+/** Runs immediately (0ms latency) when unlocked; resumes gracefully if suspended. */
+function withAudio(run: (eng: AudioEngine, now: number) => void, ignoreMute = false) {
+  if (!ignoreMute && isSfxMuted()) return;
+  const eng = getAudioEngine();
+  if (!eng) return;
+  const { ctx } = eng;
+  if (ctx.state === "running") {
+    try { run(eng, ctx.currentTime + 0.002); } catch { /* Ignore audio scheduling edge cases. */ }
+    return;
+  }
+  void ctx.resume().then(() => {
+    if (ctx.state === "running") {
+      try { run(eng, ctx.currentTime + 0.004); } catch { /* Ignore. */ }
+    }
+  }).catch(() => {});
+}
+
+/** Organic micro-humanization so repeated physical cues never sound robotic. */
+function jitter(base: number, amount = 0.04) {
+  return base * (1 + (Math.random() * 2 - 1) * amount);
+}
+
+function connectOut(eng: AudioEngine, node: AudioNode, pan = 0, reverb = 0) {
+  let target: AudioNode = node;
+  if (pan !== 0 && typeof eng.ctx.createStereoPanner === "function") {
+    const panner = eng.ctx.createStereoPanner();
+    panner.pan.value = Math.max(-0.85, Math.min(0.85, pan));
+    node.connect(panner);
+    target = panner;
+  }
+  target.connect(eng.dry);
+  if (reverb > 0) {
+    const send = eng.ctx.createGain();
+    send.gain.value = reverb;
+    target.connect(send);
+    send.connect(eng.wet);
+  }
 }
 
 function tone(
-  ctx: AudioContext,
+  eng: AudioEngine,
   when: number,
   dur: number,
   freqStart: number,
   freqEnd: number,
   vol: number,
   type: OscillatorType = "sine",
+  pan = 0,
+  reverb = 0.25,
 ) {
+  const { ctx } = eng;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = type;
-  osc.frequency.setValueAtTime(freqStart, when);
+  osc.frequency.setValueAtTime(Math.max(20, freqStart), when);
   if (freqEnd !== freqStart) {
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), when + dur * .85);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), when + dur * 0.85);
   }
-  gain.gain.setValueAtTime(.0001, when);
-  gain.gain.exponentialRampToValueAtTime(vol, when + Math.min(.012, dur * .2));
-  gain.gain.exponentialRampToValueAtTime(.0001, when + dur);
-  osc.connect(gain).connect(ctx.destination);
+  gain.gain.setValueAtTime(0.0001, when);
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), when + Math.min(0.01, dur * 0.18));
+  gain.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+  osc.connect(gain);
+  connectOut(eng, gain, pan, reverb);
   osc.start(when);
-  osc.stop(when + dur + .02);
+  osc.stop(when + dur + 0.025);
+}
+
+function noiseBurst(
+  eng: AudioEngine,
+  when: number,
+  dur: number,
+  opts: {
+    pink?: boolean;
+    filterType?: BiquadFilterType;
+    freqStart: number;
+    freqMid?: number;
+    freqEnd?: number;
+    q?: number;
+    vol: number;
+    attack?: number;
+    pan?: number;
+    reverb?: number;
+  },
+) {
+  const { ctx } = eng;
+  const src = ctx.createBufferSource();
+  src.buffer = opts.pink === false ? eng.whiteNoise : eng.pinkNoise;
+  const maxOffset = Math.max(0, src.buffer.duration - dur - 0.05);
+  const offset = Math.random() * maxOffset;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = opts.filterType ?? "bandpass";
+  filter.frequency.setValueAtTime(Math.max(40, opts.freqStart), when);
+  if (opts.freqMid !== undefined) {
+    filter.frequency.exponentialRampToValueAtTime(Math.max(40, opts.freqMid), when + dur * 0.5);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(40, opts.freqEnd ?? opts.freqStart), when + dur);
+  } else if (opts.freqEnd !== undefined && opts.freqEnd !== opts.freqStart) {
+    filter.frequency.exponentialRampToValueAtTime(Math.max(40, opts.freqEnd), when + dur * 0.85);
+  }
+  filter.Q.value = opts.q ?? 1.4;
+
+  const gain = ctx.createGain();
+  const attack = Math.min(opts.attack ?? Math.min(0.018, dur * 0.28), dur * 0.45);
+  gain.gain.setValueAtTime(0.0001, when);
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, opts.vol), when + Math.max(0.002, attack));
+  gain.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+
+  src.connect(filter);
+  filter.connect(gain);
+  connectOut(eng, gain, opts.pan ?? 0, opts.reverb ?? 0.12);
+  src.start(when, offset, dur + 0.02);
+}
+
+/**
+ * Whisper-quiet organic percussive micro-detent click (userinterface.wiki rule:
+ * filtered noise for percussion + soft wooden micro-body, zero harsh oscillator beep).
+ */
+export function playUiTickSound(pitch = 1, pan = 0) {
+  haptic(4);
+  withAudio((eng, now) => {
+    const p = jitter(pitch, 0.04);
+    const v = jitter(1, 0.06);
+    // 11ms crisp bandpass noise transient (linen/wood tactile detent)
+    noiseBurst(eng, now, 0.014, {
+      pink: false,
+      filterType: "bandpass",
+      freqStart: 2150 * p,
+      freqEnd: 1350 * p,
+      q: 2.3,
+      vol: 0.042 * v,
+      attack: 0.0018,
+      pan,
+      reverb: 0.06,
+    });
+    // Feather-soft sub-wooden body thump for physical weight
+    tone(eng, now, 0.019, 240 * p, 98 * p, 0.022 * v, "sine", pan, 0.04);
+  });
+}
+
+/** Spatial cardstock fan slide when cycling gallery templates (stereo-panned + directional pitch). */
+export function playCardSwitchSound(dir: 1 | -1, index: number, total: number) {
+  haptic(6);
+  const pan = total > 1 ? ((index / (total - 1)) - 0.5) * 0.62 : 0;
+  withAudio((eng, now) => {
+    const p = jitter(dir > 0 ? 1.06 : 0.93, 0.03);
+    // Soft cardstock edge flick
+    noiseBurst(eng, now, 0.095, {
+      pink: true,
+      filterType: "bandpass",
+      freqStart: (dir > 0 ? 950 : 1650) * p,
+      freqEnd: (dir > 0 ? 2250 : 1050) * p,
+      q: 1.45,
+      vol: 0.062,
+      attack: 0.012,
+      pan,
+      reverb: 0.16,
+    });
+    // Crisp tactile click right at card settle
+    noiseBurst(eng, now + 0.014, 0.013, {
+      pink: false,
+      filterType: "bandpass",
+      freqStart: 2200 * p,
+      q: 2.1,
+      vol: 0.032,
+      attack: 0.002,
+      pan,
+      reverb: 0.08,
+    });
+    tone(eng, now + 0.012, 0.028, 280 * p, 130 * p, 0.018, "sine", pan, 0.08);
+  });
+}
+
+/** Directional cotton-cardstock fold sound: airy upward unfold vs. cushioned downward close. */
+export function playPaperOpenSound(opening = true) {
+  haptic(opening ? 8 : 6);
+  withAudio((eng, now) => {
+    const p = jitter(1, 0.035);
+    if (opening) {
+      // Unfolding a thick handmade cotton card: upward airy brush + soft crease bloom
+      noiseBurst(eng, now, 0.23, {
+        pink: true,
+        filterType: "bandpass",
+        freqStart: 780 * p,
+        freqMid: 2150 * p,
+        freqEnd: 1580 * p,
+        q: 1.05,
+        vol: 0.095,
+        attack: 0.032,
+        reverb: 0.22,
+      });
+      tone(eng, now + 0.045, 0.11, 210 * p, 330 * p, 0.014, "sine", 0, 0.2);
+    } else {
+      // Closing the card: soft downward fold sweep + gentle cushioned cover settle
+      noiseBurst(eng, now, 0.18, {
+        pink: true,
+        filterType: "bandpass",
+        freqStart: 1850 * p,
+        freqEnd: 620 * p,
+        q: 1.15,
+        vol: 0.082,
+        attack: 0.018,
+        reverb: 0.18,
+      });
+      tone(eng, now + 0.085, 0.055, 165 * p, 68 * p, 0.034, "sine", 0, 0.14);
+    }
+  });
+}
+
+/** Soft linen paper swish when switching cardstock or covers in Editor. */
+export function playPaperSwishSound(pitchScale = 1) {
+  haptic(8);
+  withAudio((eng, now) => {
+    const p = jitter(pitchScale, 0.035);
+    noiseBurst(eng, now, 0.17, {
+      pink: true,
+      filterType: "bandpass",
+      freqStart: 980 * p,
+      freqEnd: 2350 * p,
+      q: 1.15,
+      vol: 0.088,
+      attack: 0.022,
+      reverb: 0.18,
+    });
+  });
+}
+
+/** Velocity-mapped silk-air whoosh when flinging the 3D card quickly (debounced so it never spams). */
+let lastWhooshAt = 0;
+export function playCardWhooshSound(velocityPxPerSec: number) {
+  const speed = Math.abs(velocityPxPerSec);
+  if (speed < 420) return;
+  const tNow = performance.now();
+  if (tNow - lastWhooshAt < 280) return;
+  lastWhooshAt = tNow;
+  const intensity = Math.min(1, (speed - 420) / 1400);
+  const pan = Math.max(-0.42, Math.min(0.42, velocityPxPerSec / 1800));
+  withAudio((eng, now) => {
+    noiseBurst(eng, now, 0.14 + intensity * 0.09, {
+      pink: true,
+      filterType: "bandpass",
+      freqStart: 420 + intensity * 260,
+      freqMid: 1080 + intensity * 780,
+      freqEnd: 380,
+      q: 1.25,
+      vol: 0.028 + intensity * 0.048,
+      attack: 0.025,
+      pan,
+      reverb: 0.24,
+    });
+  });
+}
+
+/** Crisp optical camera-lens micro-detent for zoom in / out / double-click zoom. */
+export function playZoomDetentSound(zoomingIn: boolean) {
+  haptic(4);
+  withAudio((eng, now) => {
+    const p = jitter(zoomingIn ? 1.12 : 0.88, 0.03);
+    noiseBurst(eng, now, 0.012, {
+      pink: false,
+      filterType: "bandpass",
+      freqStart: 2450 * p,
+      q: 2.6,
+      vol: 0.032,
+      attack: 0.0015,
+      reverb: 0.08,
+    });
+    tone(eng, now, 0.032, (zoomingIn ? 420 : 340) * p, (zoomingIn ? 540 : 250) * p, 0.016, "sine", 0, 0.14);
+  });
+}
+
+/** Felt-desk drawer slide (ascending whisper on open, warm descending tuck on close). */
+export function playDrawerSound(opening: boolean) {
+  haptic(5);
+  withAudio((eng, now) => {
+    const p = jitter(1, 0.03);
+    noiseBurst(eng, now, opening ? 0.075 : 0.06, {
+      pink: true,
+      filterType: "bandpass",
+      freqStart: (opening ? 880 : 1550) * p,
+      freqEnd: (opening ? 1920 : 760) * p,
+      q: 1.5,
+      vol: 0.042,
+      attack: 0.012,
+      reverb: 0.12,
+    });
+    tone(eng, now, 0.028, (opening ? 250 : 310) * p, (opening ? 350 : 200) * p, 0.015, "sine", 0, 0.1);
+  });
+}
+
+/** Directional wooden tap for Undo (descending) & Redo (ascending). */
+export function playUndoRedoSound(isRedo: boolean) {
+  haptic(5);
+  withAudio((eng, now) => {
+    const p = jitter(1, 0.03);
+    tone(eng, now, 0.045, (isRedo ? 340 : 420) * p, (isRedo ? 460 : 280) * p, 0.024, "sine", isRedo ? 0.14 : -0.14, 0.16);
+    noiseBurst(eng, now, 0.011, {
+      pink: false,
+      filterType: "bandpass",
+      freqStart: 2000 * p,
+      q: 2.2,
+      vol: 0.026,
+      attack: 0.002,
+      pan: isRedo ? 0.14 : -0.14,
+      reverb: 0.06,
+    });
+  });
+}
+
+/** Warm muted double-knock nudge when a gentle validation reminder appears (never a harsh error beep). */
+export function playSoftNudgeSound() {
+  haptic([8, 40, 8]);
+  withAudio((eng, now) => {
+    tone(eng, now, 0.055, 250, 185, 0.034, "sine", 0, 0.14);
+    tone(eng, now + 0.075, 0.065, 220, 160, 0.028, "sine", 0, 0.14);
+  });
+}
+
+/** Delicate ascending 2-note celesta fifth for affirmative micro-completions (Copy Link / WeChat / Saved). */
+export function playConfirmSound() {
+  haptic(7);
+  withAudio((eng, now) => {
+    const p = jitter(1, 0.015);
+    tone(eng, now, 0.17, 783.99 * p, 783.99 * p, 0.034, "sine", -0.08, 0.42);
+    tone(eng, now + 0.055, 0.26, 1174.66 * p, 1174.66 * p, 0.042, "sine", 0.08, 0.52);
+    tone(eng, now + 0.055, 0.16, 2349.32 * p, 2349.32 * p, 0.012, "triangle", 0.08, 0.45);
+  });
+}
+
+/** Soft 2-stage linen sleeve tuck when stepping into the envelope packing desk. */
+export function playEnvelopeSlideSound() {
+  haptic(10);
+  withAudio((eng, now) => {
+    noiseBurst(eng, now, 0.24, {
+      pink: true,
+      filterType: "bandpass",
+      freqStart: 640,
+      freqMid: 1550,
+      freqEnd: 780,
+      q: 1.15,
+      vol: 0.092,
+      attack: 0.035,
+      reverb: 0.24,
+    });
+    tone(eng, now + 0.16, 0.08, 175, 92, 0.036, "sine", 0, 0.18);
+  });
+}
+
+/** Celebratory sunlit 3-note bloom when a birthday letter link is generated and dispatched. */
+export function playSendSuccessSound() {
+  haptic([10, 32, 16]);
+  withAudio((eng, now) => {
+    const chord = [
+      [523.25, 0, -0.18, 0.036, 0.36],
+      [783.99, 0.065, 0, 0.04, 0.42],
+      [1046.5, 0.13, 0.18, 0.044, 0.56],
+      [1318.51, 0.185, 0.22, 0.032, 0.64],
+    ] as const;
+    for (const [freq, offset, pan, vol, dur] of chord) {
+      tone(eng, now + offset, dur, freq, freq, vol, "sine", pan, 0.6);
+      tone(eng, now + offset, dur * 0.55, freq * 2, freq * 2, vol * 0.24, "triangle", pan, 0.5);
+    }
+  });
+}
+
+/**
+ * Swiss hand-wound wooden music-box tine bell (subtle metallic pluck + warm inharmonic overtones + room air).
+ * Used both for melody playback and interactive piano-key note previews.
+ */
+export function playMusicBoxBell(
+  ctx: AudioContext,
+  destination: AudioNode,
+  midiNote: number,
+  when: number,
+  volume: number,
+  reverbSend?: AudioNode,
+  pan = 0,
+) {
+  const fundamental = 440 * 2 ** ((midiNote - 69) / 12);
+  let out: AudioNode = destination;
+  if (pan !== 0 && typeof ctx.createStereoPanner === "function") {
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = Math.max(-0.6, Math.min(0.6, pan));
+    panner.connect(destination);
+    if (reverbSend) panner.connect(reverbSend);
+    out = panner;
+  } else if (reverbSend) {
+    const split = ctx.createGain();
+    split.gain.value = 1;
+    split.connect(destination);
+    split.connect(reverbSend);
+    out = split;
+  }
+
+  // Soft metallic tine harmonics
+  for (const [multiple, amplitude, release] of [[1, 0.64, 1.32], [2.008, 0.21, 0.68], [3.98, 0.095, 0.34], [6.76, 0.028, 0.15]] as const) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = multiple === 1 ? "sine" : "triangle";
+    osc.frequency.setValueAtTime(fundamental * multiple, when);
+    gain.gain.setValueAtTime(0.0001, when);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume * amplitude), when + 0.0055);
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + release);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(when);
+    osc.stop(when + release + 0.03);
+  }
+}
+
+/** Plays a single interactive piano-key note through the shared studio engine (0ms latency). */
+export function playPianoPreviewNote(midiNote: number) {
+  haptic(5);
+  withAudio((eng, now) => {
+    const pan = Math.max(-0.45, Math.min(0.45, (midiNote - 66) / 22));
+    playMusicBoxBell(eng.ctx, eng.dry, midiNote + 12, now, 0.09, eng.wet, pan);
+  }, true);
+}
+
+/**
+ * Continuous press-and-hold wax stamp sound controller:
+ * - While holding (0 -> 1s): warm molten-wax resonance gently swells upward in pitch.
+ * - cancel(): fades out smoothly in 75ms if user releases early.
+ * - finish(): culminates in a weighty brass-stamp thud + warm antique golden chime bloom!
+ */
+export function startWaxHoldSound() {
+  if (isSfxMuted()) {
+    return { finish() {}, cancel() {} };
+  }
+  const eng = getAudioEngine();
+  if (!eng) return { finish() {}, cancel() {} };
+
+  let osc: OscillatorNode | null = null;
+  let shimmer: OscillatorNode | null = null;
+  let holdGain: GainNode | null = null;
+  let ended = false;
+
+  const begin = () => {
+    if (ended || eng.ctx.state !== "running") return;
+    const now = eng.ctx.currentTime + 0.004;
+    osc = eng.ctx.createOscillator();
+    shimmer = eng.ctx.createOscillator();
+    holdGain = eng.ctx.createGain();
+    const lp = eng.ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(340, now);
+    lp.frequency.exponentialRampToValueAtTime(1100, now + 1.05);
+
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(148, now);
+    osc.frequency.exponentialRampToValueAtTime(296, now + 1.05);
+
+    shimmer.type = "triangle";
+    shimmer.frequency.setValueAtTime(296, now);
+    shimmer.frequency.exponentialRampToValueAtTime(592, now + 1.05);
+
+    holdGain.gain.setValueAtTime(0.0001, now);
+    holdGain.gain.exponentialRampToValueAtTime(0.032, now + 0.14);
+    holdGain.gain.linearRampToValueAtTime(0.056, now + 1.0);
+
+    osc.connect(lp);
+    shimmer.connect(lp);
+    lp.connect(holdGain);
+    connectOut(eng, holdGain, 0, 0.35);
+    osc.start(now);
+    shimmer.start(now);
+  };
+
+  if (eng.ctx.state === "running") {
+    begin();
+  } else {
+    void eng.ctx.resume().then(begin).catch(() => {});
+  }
+
+  const stopContinuous = (fadeSec: number) => {
+    if (!holdGain || !osc || !shimmer) return;
+    const now = eng.ctx.currentTime;
+    try {
+      holdGain.gain.cancelScheduledValues(now);
+      holdGain.gain.setValueAtTime(Math.max(0.0002, holdGain.gain.value), now);
+      holdGain.gain.exponentialRampToValueAtTime(0.0001, now + fadeSec);
+      osc.stop(now + fadeSec + 0.02);
+      shimmer.stop(now + fadeSec + 0.02);
+    } catch { /* Already stopped. */ }
+    osc = null;
+    shimmer = null;
+    holdGain = null;
+  };
+
+  return {
+    cancel() {
+      if (ended) return;
+      ended = true;
+      stopContinuous(0.075);
+    },
+    finish() {
+      if (ended) return;
+      ended = true;
+      stopContinuous(0.045);
+      withAudio((e, now) => {
+        // 1. Heavy brass-stamp cushioned thud into soft warm wax
+        tone(e, now, 0.13, 168, 56, 0.14, "sine", 0, 0.22);
+        noiseBurst(e, now, 0.065, {
+          pink: true,
+          filterType: "lowpass",
+          freqStart: 950,
+          freqEnd: 320,
+          q: 0.9,
+          vol: 0.075,
+          attack: 0.005,
+          reverb: 0.15,
+        });
+        // 2. Antique brass-bell seal resonance bloom
+        playMusicBoxBell(e.ctx, e.dry, 53, now + 0.02, 0.085, e.wet, -0.1);
+        playMusicBoxBell(e.ctx, e.dry, 65, now + 0.055, 0.048, e.wet, 0.08);
+        playMusicBoxBell(e.ctx, e.dry, 77, now + 0.095, 0.036, e.wet, 0.16);
+      });
+    },
+  };
+}
+
+/** 3-layer tactile wax-seal crack + micro-crumbles + celesta unveil bloom when recipient opens a sealed letter. */
+export function playWaxCrackSound() {
+  haptic([18, 28, 12]);
+  withAudio((eng, now) => {
+    // 1. Crisp brittle wax snap + low resin knock
+    noiseBurst(eng, now, 0.068, {
+      pink: false,
+      filterType: "bandpass",
+      freqStart: 2250,
+      freqEnd: 1150,
+      q: 1.9,
+      vol: 0.17,
+      attack: 0.002,
+      reverb: 0.24,
+    });
+    tone(eng, now, 0.06, 210, 82, 0.085, "triangle", 0, 0.14);
+
+    // 2. Staggered wax micro-crumbles
+    const crumbs = [
+      [0.032, 3100, -0.18, 0.055],
+      [0.062, 2480, 0.16, 0.044],
+      [0.094, 2820, -0.06, 0.032],
+    ] as const;
+    for (const [offset, freq, pan, vol] of crumbs) {
+      noiseBurst(eng, now + offset, 0.024, {
+        pink: false,
+        filterType: "bandpass",
+        freqStart: freq,
+        q: 2.6,
+        vol,
+        attack: 0.0015,
+        pan,
+        reverb: 0.18,
+      });
+    }
+
+    // 3. Warm magical celesta unveil shimmer
+    playMusicBoxBell(eng.ctx, eng.dry, 72, now + 0.045, 0.048, eng.wet, -0.18);
+    playMusicBoxBell(eng.ctx, eng.dry, 79, now + 0.105, 0.042, eng.wet, 0.05);
+    playMusicBoxBell(eng.ctx, eng.dry, 84, now + 0.17, 0.032, eng.wet, 0.2);
+  });
 }
 
 /**
  * Bespoke Web Audio sound signature tailored to each of the 12 stickers
- * (zero external audio files, gentle stationery volume, optional softer settle variant).
+ * (shared zero-latency engine, gentle stationery volume, optional softer settle variant).
  */
 export function playStickerStickSound(type?: StickerId, settle = false) {
   haptic(settle ? 8 : 14);
-  const v = settle ? .55 : 1;
-  withAudio((ctx, now) => {
+  const v = settle ? 0.55 : 1;
+  withAudio((eng, now) => {
+    const p = jitter(1, 0.025);
     switch (type) {
       case "cake": {
-        // Soft creamy pat + sweet 3-note birthday music-box sparkle (C5 -> D5 -> E5)
-        tone(ctx, now, .07, 240, 140, .065 * v, "sine");
-        tone(ctx, now + .02, .24, 1046.5, 1046.5, .042 * v, "triangle");
-        tone(ctx, now + .085, .24, 1174.66, 1174.66, .042 * v, "triangle");
-        tone(ctx, now + .15, .36, 1318.51, 1318.51, .048 * v, "sine");
-        return 620;
+        tone(eng, now, 0.07, 240 * p, 140 * p, 0.065 * v, "sine", 0, 0.15);
+        tone(eng, now + 0.02, 0.24, 1046.5 * p, 1046.5 * p, 0.042 * v, "triangle", -0.1, 0.45);
+        tone(eng, now + 0.085, 0.24, 1174.66 * p, 1174.66 * p, 0.042 * v, "triangle", 0, 0.45);
+        tone(eng, now + 0.15, 0.36, 1318.51 * p, 1318.51 * p, 0.048 * v, "sine", 0.1, 0.5);
+        break;
       }
       case "candle": {
-        // Delicate match strike + warm soft flame ignition whoosh
-        const strike = ctx.createBufferSource();
-        strike.buffer = noiseBuffer(ctx, .055, (t) => Math.pow(1 - t, 2.2));
-        const sFilter = ctx.createBiquadFilter();
-        sFilter.type = "highpass";
-        sFilter.frequency.value = 2600;
-        const sGain = ctx.createGain();
-        sGain.gain.setValueAtTime(.055 * v, now);
-        sGain.gain.exponentialRampToValueAtTime(.0001, now + .055);
-        strike.connect(sFilter).connect(sGain).connect(ctx.destination);
-        strike.start(now);
-
-        const whoosh = ctx.createBufferSource();
-        whoosh.buffer = noiseBuffer(ctx, .22, (t) => Math.sin(Math.PI * t) * Math.pow(1 - t, .6));
-        const wFilter = ctx.createBiquadFilter();
-        wFilter.type = "bandpass";
-        wFilter.frequency.setValueAtTime(420, now + .025);
-        wFilter.frequency.exponentialRampToValueAtTime(1100, now + .14);
-        wFilter.frequency.exponentialRampToValueAtTime(520, now + .24);
-        wFilter.Q.value = 1.6;
-        const wGain = ctx.createGain();
-        wGain.gain.setValueAtTime(.08 * v, now + .025);
-        wGain.gain.exponentialRampToValueAtTime(.0001, now + .245);
-        whoosh.connect(wFilter).connect(wGain).connect(ctx.destination);
-        whoosh.start(now + .025);
-        return 460;
+        noiseBurst(eng, now, 0.055, {
+          pink: false,
+          filterType: "highpass",
+          freqStart: 2600 * p,
+          q: 1,
+          vol: 0.058 * v,
+          attack: 0.002,
+          reverb: 0.12,
+        });
+        noiseBurst(eng, now + 0.025, 0.22, {
+          pink: true,
+          filterType: "bandpass",
+          freqStart: 420 * p,
+          freqMid: 1120 * p,
+          freqEnd: 520 * p,
+          q: 1.6,
+          vol: 0.088 * v,
+          attack: 0.03,
+          reverb: 0.24,
+        });
+        break;
       }
       case "balloon": {
-        // Bouncy rubber balloon flick ("bloop-boing!")
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
+        const osc = eng.ctx.createOscillator();
+        const gain = eng.ctx.createGain();
         osc.type = "sine";
-        osc.frequency.setValueAtTime(195, now);
-        osc.frequency.exponentialRampToValueAtTime(470, now + .055);
-        osc.frequency.exponentialRampToValueAtTime(320, now + .12);
-        osc.frequency.exponentialRampToValueAtTime(420, now + .19);
-        gain.gain.setValueAtTime(.0001, now);
-        gain.gain.exponentialRampToValueAtTime(.085 * v, now + .012);
-        gain.gain.exponentialRampToValueAtTime(.0001, now + .22);
-        osc.connect(gain).connect(ctx.destination);
+        osc.frequency.setValueAtTime(195 * p, now);
+        osc.frequency.exponentialRampToValueAtTime(470 * p, now + 0.055);
+        osc.frequency.exponentialRampToValueAtTime(320 * p, now + 0.12);
+        osc.frequency.exponentialRampToValueAtTime(420 * p, now + 0.19);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.085 * v, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+        osc.connect(gain);
+        connectOut(eng, gain, 0, 0.28);
         osc.start(now);
-        osc.stop(now + .24);
-        return 420;
+        osc.stop(now + 0.24);
+        break;
       }
       case "crown": {
-        // Regal golden metallic triad chime (E6 - G#6 - B6)
-        tone(ctx, now, .42, 1318.51, 1318.51, .042 * v, "sine");
-        tone(ctx, now + .035, .42, 1661.22, 1661.22, .038 * v, "triangle");
-        tone(ctx, now + .07, .52, 1975.53, 1975.53, .044 * v, "sine");
-        tone(ctx, now + .07, .35, 3951.07, 3951.07, .014 * v, "sine");
-        return 760;
+        tone(eng, now, 0.42, 1318.51 * p, 1318.51 * p, 0.042 * v, "sine", -0.15, 0.55);
+        tone(eng, now + 0.035, 0.42, 1661.22 * p, 1661.22 * p, 0.038 * v, "triangle", 0, 0.55);
+        tone(eng, now + 0.07, 0.52, 1975.53 * p, 1975.53 * p, 0.044 * v, "sine", 0.15, 0.6);
+        tone(eng, now + 0.07, 0.35, 3951.07 * p, 3951.07 * p, 0.014 * v, "sine", 0.15, 0.5);
+        break;
       }
       case "gift": {
-        // Crisp gift-box lid tap + silky ribbon lift + cheerful mini chime
-        tone(ctx, now, .065, 290, 145, .075 * v, "triangle");
-        const rustle = ctx.createBufferSource();
-        rustle.buffer = noiseBuffer(ctx, .13, (t) => Math.sin(Math.PI * t));
-        const rFilter = ctx.createBiquadFilter();
-        rFilter.type = "bandpass";
-        rFilter.frequency.setValueAtTime(1600, now + .02);
-        rFilter.frequency.exponentialRampToValueAtTime(3100, now + .14);
-        rFilter.Q.value = 1.4;
-        const rGain = ctx.createGain();
-        rGain.gain.setValueAtTime(.04 * v, now + .02);
-        rGain.gain.exponentialRampToValueAtTime(.0001, now + .15);
-        rustle.connect(rFilter).connect(rGain).connect(ctx.destination);
-        rustle.start(now + .02);
-        tone(ctx, now + .06, .26, 880, 1174.66, .038 * v, "sine");
-        return 500;
+        tone(eng, now, 0.065, 290 * p, 145 * p, 0.075 * v, "triangle", 0, 0.18);
+        noiseBurst(eng, now + 0.02, 0.13, {
+          pink: true,
+          filterType: "bandpass",
+          freqStart: 1600 * p,
+          freqEnd: 3100 * p,
+          q: 1.4,
+          vol: 0.048 * v,
+          attack: 0.015,
+          reverb: 0.2,
+        });
+        tone(eng, now + 0.06, 0.26, 880 * p, 1174.66 * p, 0.038 * v, "sine", 0.08, 0.4);
+        break;
       }
       case "champagne": {
-        // Crystal champagne glass clink + delicate effervescent bubbles!
-        tone(ctx, now, .52, 2320, 2310, .052 * v, "sine");
-        tone(ctx, now, .44, 3465, 3455, .026 * v, "sine");
-        tone(ctx, now, .22, 5180, 5160, .012 * v, "sine");
+        tone(eng, now, 0.52, 2320 * p, 2310 * p, 0.052 * v, "sine", 0, 0.58);
+        tone(eng, now, 0.44, 3465 * p, 3455 * p, 0.026 * v, "sine", 0.08, 0.52);
+        tone(eng, now, 0.22, 5180 * p, 5160 * p, 0.012 * v, "sine", -0.08, 0.45);
         const bubbles = [
-          [.08, 1780], [.125, 2140], [.165, 1960], [.21, 2480], [.255, 2240],
+          [0.08, 1780, -0.14], [0.125, 2140, 0.12], [0.165, 1960, -0.08], [0.21, 2480, 0.15], [0.255, 2240, 0],
         ] as const;
-        for (const [offset, freq] of bubbles) {
-          tone(ctx, now + offset, .04, freq, freq * 1.18, .018 * v, "sine");
+        for (const [offset, freq, pan] of bubbles) {
+          tone(eng, now + offset, 0.04, freq * p, freq * 1.18 * p, 0.018 * v, "sine", pan, 0.35);
         }
-        return 740;
+        break;
       }
       case "bow": {
-        // Silky satin ribbon swish + soft gentle tuck
-        const silk = ctx.createBufferSource();
-        silk.buffer = noiseBuffer(ctx, .24, (t) => Math.sin(Math.PI * t) * Math.pow(1 - t, .4));
-        const filter = ctx.createBiquadFilter();
-        filter.type = "bandpass";
-        filter.frequency.setValueAtTime(2200, now);
-        filter.frequency.exponentialRampToValueAtTime(4200, now + .12);
-        filter.frequency.exponentialRampToValueAtTime(1900, now + .24);
-        filter.Q.value = 2.4;
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(.058 * v, now);
-        gain.gain.exponentialRampToValueAtTime(.0001, now + .24);
-        silk.connect(filter).connect(gain).connect(ctx.destination);
-        silk.start(now);
-        tone(ctx, now + .08, .12, 680, 920, .022 * v, "sine");
-        return 460;
+        noiseBurst(eng, now, 0.24, {
+          pink: true,
+          filterType: "bandpass",
+          freqStart: 2200 * p,
+          freqMid: 4200 * p,
+          freqEnd: 1900 * p,
+          q: 2.3,
+          vol: 0.065 * v,
+          attack: 0.025,
+          reverb: 0.24,
+        });
+        tone(eng, now + 0.08, 0.12, 680 * p, 920 * p, 0.022 * v, "sine", 0, 0.35);
+        break;
       }
       case "star": {
-        // Magical celesta stardust twinkle arpeggio
         const notes = [1567.98, 2093.0, 2637.02, 3135.96];
         notes.forEach((freq, idx) => {
-          tone(ctx, now + idx * .038, .32, freq, freq * 1.01, .036 * v, "sine");
+          tone(eng, now + idx * 0.038, 0.32, freq * p, freq * 1.01 * p, 0.036 * v, "sine", (idx - 1.5) * 0.12, 0.55);
         });
-        return 620;
+        break;
       }
       case "confetti": {
-        // Mini party popper "pop!" + fluttering paper confetti crackles
-        tone(ctx, now, .055, 420, 95, .095 * v, "triangle");
-        const popNoise = ctx.createBufferSource();
-        popNoise.buffer = noiseBuffer(ctx, .06, (t) => Math.pow(1 - t, 3));
-        const pFilter = ctx.createBiquadFilter();
-        pFilter.type = "bandpass";
-        pFilter.frequency.value = 1500;
-        const pGain = ctx.createGain();
-        pGain.gain.setValueAtTime(.085 * v, now);
-        pGain.gain.exponentialRampToValueAtTime(.0001, now + .06);
-        popNoise.connect(pFilter).connect(pGain).connect(ctx.destination);
-        popNoise.start(now);
-        // Fluttering confetti sparkles
+        tone(eng, now, 0.055, 420 * p, 95 * p, 0.095 * v, "triangle", 0, 0.18);
+        noiseBurst(eng, now, 0.06, {
+          pink: false,
+          filterType: "bandpass",
+          freqStart: 1500 * p,
+          q: 1.3,
+          vol: 0.088 * v,
+          attack: 0.002,
+          reverb: 0.22,
+        });
         const flutters = [
-          [.05, 1950], [.085, 2450], [.115, 1720], [.15, 2800], [.185, 2150], [.22, 2600],
+          [0.05, 1950, -0.22], [0.085, 2450, 0.18], [0.115, 1720, -0.12],
+          [0.15, 2800, 0.24], [0.185, 2150, -0.15], [0.22, 2600, 0.12],
         ] as const;
-        for (const [offset, freq] of flutters) {
-          tone(ctx, now + offset, .045, freq, freq * .88, .02 * v, "triangle");
+        for (const [offset, freq, pan] of flutters) {
+          tone(eng, now + offset, 0.045, freq * p, freq * 0.88 * p, 0.02 * v, "triangle", pan, 0.32);
         }
-        return 500;
+        break;
       }
       case "bouquet": {
-        // Soft botanical leaf rustle + warm floral harp strum (G4 - B4 - D5 - G5)
-        const leaves = ctx.createBufferSource();
-        leaves.buffer = noiseBuffer(ctx, .18, (t) => Math.sin(Math.PI * t) * .9);
-        const lFilter = ctx.createBiquadFilter();
-        lFilter.type = "bandpass";
-        lFilter.frequency.value = 2600;
-        lFilter.Q.value = 1.1;
-        const lGain = ctx.createGain();
-        lGain.gain.setValueAtTime(.036 * v, now);
-        lGain.gain.exponentialRampToValueAtTime(.0001, now + .18);
-        leaves.connect(lFilter).connect(lGain).connect(ctx.destination);
-        leaves.start(now);
+        noiseBurst(eng, now, 0.18, {
+          pink: true,
+          filterType: "bandpass",
+          freqStart: 2500 * p,
+          q: 1.1,
+          vol: 0.045 * v,
+          attack: 0.02,
+          reverb: 0.22,
+        });
         const harp = [392.0, 493.88, 587.33, 783.99];
         harp.forEach((freq, idx) => {
-          tone(ctx, now + .02 + idx * .036, .38, freq, freq, .036 * v, "triangle");
+          tone(eng, now + 0.02 + idx * 0.036, 0.38, freq * p, freq * p, 0.036 * v, "triangle", (idx - 1.5) * 0.1, 0.48);
         });
-        return 680;
+        break;
       }
       case "bottle": {
-        // Classic hollow wish-bottle cork "plop!" + dreamy glass echo
-        tone(ctx, now, .095, 185, 690, .095 * v, "sine");
-        tone(ctx, now + .075, .42, 1396.91, 1396.91, .034 * v, "sine");
-        tone(ctx, now + .14, .46, 1760.0, 1760.0, .026 * v, "sine");
-        return 760;
+        tone(eng, now, 0.095, 185 * p, 690 * p, 0.095 * v, "sine", 0, 0.28);
+        tone(eng, now + 0.075, 0.42, 1396.91 * p, 1396.91 * p, 0.034 * v, "sine", -0.1, 0.58);
+        tone(eng, now + 0.14, 0.46, 1760.0 * p, 1760.0 * p, 0.026 * v, "sine", 0.1, 0.58);
+        break;
       }
       case "hat": {
-        // Cheerful mini party-horn toot (rising playful fifth)
-        const osc = ctx.createOscillator();
-        const overtone = ctx.createOscillator();
-        const filter = ctx.createBiquadFilter();
-        const gain = ctx.createGain();
+        const osc = eng.ctx.createOscillator();
+        const overtone = eng.ctx.createOscillator();
+        const filter = eng.ctx.createBiquadFilter();
+        const gain = eng.ctx.createGain();
         osc.type = "sawtooth";
         overtone.type = "triangle";
-        osc.frequency.setValueAtTime(523.25, now);
-        osc.frequency.exponentialRampToValueAtTime(698.46, now + .11);
-        osc.frequency.setValueAtTime(783.99, now + .12);
-        overtone.frequency.setValueAtTime(1046.5, now);
-        overtone.frequency.exponentialRampToValueAtTime(1396.91, now + .11);
-        overtone.frequency.setValueAtTime(1567.98, now + .12);
+        osc.frequency.setValueAtTime(523.25 * p, now);
+        osc.frequency.exponentialRampToValueAtTime(698.46 * p, now + 0.11);
+        osc.frequency.setValueAtTime(783.99 * p, now + 0.12);
+        overtone.frequency.setValueAtTime(1046.5 * p, now);
+        overtone.frequency.exponentialRampToValueAtTime(1396.91 * p, now + 0.11);
+        overtone.frequency.setValueAtTime(1567.98 * p, now + 0.12);
         filter.type = "bandpass";
-        filter.frequency.value = 1450;
+        filter.frequency.value = 1450 * p;
         filter.Q.value = 1.9;
-        gain.gain.setValueAtTime(.0001, now);
-        gain.gain.exponentialRampToValueAtTime(.068 * v, now + .018);
-        gain.gain.setValueAtTime(.058 * v, now + .18);
-        gain.gain.exponentialRampToValueAtTime(.0001, now + .27);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.068 * v, now + 0.018);
+        gain.gain.setValueAtTime(0.058 * v, now + 0.18);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.27);
         osc.connect(filter);
         overtone.connect(filter);
-        filter.connect(gain).connect(ctx.destination);
+        filter.connect(gain);
+        connectOut(eng, gain, 0, 0.3);
         osc.start(now);
         overtone.start(now);
-        osc.stop(now + .29);
-        overtone.stop(now + .29);
-        return 480;
+        osc.stop(now + 0.29);
+        overtone.stop(now + 0.29);
+        break;
       }
       default: {
-        tone(ctx, now, .075, 340, 170, .085 * v, "sine");
-        tone(ctx, now + .018, .12, 1320, 1760, .026 * v, "triangle");
-        return 360;
+        tone(eng, now, 0.075, 340 * p, 170 * p, 0.085 * v, "sine", 0, 0.2);
+        tone(eng, now + 0.018, 0.12, 1320 * p, 1760 * p, 0.026 * v, "triangle", 0, 0.35);
       }
     }
   });
 }
 
-/** Delicate upward peel sound when removing a sticker. */
+/** Delicate upward adhesive peel + paper whisper when removing a sticker. */
 export function playStickerPeelSound() {
   haptic(10);
-  withAudio((ctx, now) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(260, now);
-    osc.frequency.exponentialRampToValueAtTime(580, now + .085);
-    gain.gain.setValueAtTime(.055, now);
-    gain.gain.exponentialRampToValueAtTime(.0001, now + .095);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + .11);
-    return 320;
+  withAudio((eng, now) => {
+    const p = jitter(1, 0.04);
+    noiseBurst(eng, now, 0.075, {
+      pink: true,
+      filterType: "bandpass",
+      freqStart: 1200 * p,
+      freqEnd: 2900 * p,
+      q: 1.8,
+      vol: 0.042,
+      attack: 0.008,
+      reverb: 0.12,
+    });
+    tone(eng, now, 0.09, 260 * p, 580 * p, 0.048, "sine", 0, 0.18);
   });
 }
 
 /** Warm glossy bead drop plink when choosing a wax seal color. */
 export function playWaxDropSound() {
   haptic(12);
-  withAudio((ctx, now) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(520, now);
-    osc.frequency.exponentialRampToValueAtTime(290, now + .09);
-    gain.gain.setValueAtTime(.07, now);
-    gain.gain.exponentialRampToValueAtTime(.0001, now + .11);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + .12);
-    return 320;
-  });
-}
-
-/** Whisper-quiet tactile detent click for studio tabs, ink chips, and swatches (userinterface.wiki style). */
-export function playUiTickSound(pitch = 1) {
-  haptic(4);
-  withAudio((ctx, now) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(640 * pitch, now);
-    osc.frequency.exponentialRampToValueAtTime(220 * pitch, now + .022);
-    gain.gain.setValueAtTime(.0001, now);
-    gain.gain.exponentialRampToValueAtTime(.019, now + .003);
-    gain.gain.exponentialRampToValueAtTime(.0001, now + .024);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + .03);
-    return 120;
+  withAudio((eng, now) => {
+    const p = jitter(1, 0.04);
+    tone(eng, now, 0.1, 520 * p, 270 * p, 0.068, "sine", 0, 0.28);
+    tone(eng, now + 0.022, 0.065, 1140 * p, 920 * p, 0.018, "triangle", 0, 0.3);
   });
 }
 
 /** Bright sparkle arpeggio when triggering Random Studio Inspiration. */
 export function playInspireSound() {
   haptic([10, 35, 16]);
-  withAudio((ctx, now) => {
+  withAudio((eng, now) => {
     const notes = [659.25, 783.99, 987.77, 1318.51];
     notes.forEach((freq, idx) => {
-      const t = now + idx * .055;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(.0001, t);
-      gain.gain.exponentialRampToValueAtTime(.045, t + .012);
-      gain.gain.exponentialRampToValueAtTime(.0001, t + .42);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + .45);
+      const t = now + idx * 0.052;
+      const pan = (idx - 1.5) * 0.15;
+      tone(eng, t, 0.42, freq, freq, 0.045, "sine", pan, 0.55);
+      tone(eng, t, 0.22, freq * 2, freq * 2, 0.014, "triangle", pan, 0.45);
     });
-    return 900;
   });
 }

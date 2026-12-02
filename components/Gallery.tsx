@@ -1,24 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowDownRight, ArrowRight, BookOpen, ChevronLeft, ChevronRight, Mouse, Send, Sparkles } from "lucide-react";
+import { ArrowDownRight, ArrowRight, BookOpen, ChevronLeft, ChevronRight, Mouse, Send, Sparkles, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import CardScene from "@/components/CardScene";
 import { Brand, playPaperOpenSound, useToast } from "@/components/Shared";
 import { CardThumb } from "@/components/Thumbnails";
 import { loadCoverArt } from "@/lib/art";
 import { defaultDraft, TEMPLATES, type TemplateSlug } from "@/lib/cards";
-import { playUiTickSound } from "@/lib/sfx";
+import { isSfxMuted, playCardSwitchSound, playUiTickSound, setSfxMuted } from "@/lib/sfx";
 
 export default function Gallery() {
   const [slug, setSlug] = useState<TemplateSlug>(TEMPLATES[0].slug);
   const [open, setOpen] = useState(false);
   const [direction, setDirection] = useState<1 | -1>(1);
-  const { toast } = useToast();
+  const [sfxMuted, setSfxMutedState] = useState(false);
+  const { notify, toast } = useToast();
 
   useEffect(() => {
+    setSfxMutedState(isSfxMuted());
     for (const item of TEMPLATES) void loadCoverArt(item.slug, item.slug === TEMPLATES[0].slug ? "high" : "low");
   }, []);
+
+  const toggleSfx = () => {
+    const next = !sfxMuted;
+    setSfxMuted(next);
+    setSfxMutedState(next);
+    if (!next) playUiTickSound(1.1);
+    notify(next ? "已静音手作轻音效" : "已开启手作轻音效");
+  };
 
   const selected = TEMPLATES.findIndex((theme) => theme.slug === slug);
   const template = TEMPLATES[selected];
@@ -28,7 +38,8 @@ export default function Gallery() {
 
   const choose = useCallback((next: TemplateSlug, dir: 1 | -1 = 1) => {
     if (next === slug) return;
-    playUiTickSound(dir > 0 ? 1.04 : .94);
+    const nextIdx = TEMPLATES.findIndex((theme) => theme.slug === next);
+    playCardSwitchSound(dir, nextIdx < 0 ? 0 : nextIdx, TEMPLATES.length);
     setDirection(dir);
     setSlug(next);
     setOpen(false);
@@ -61,7 +72,19 @@ export default function Gallery() {
   return <main className="gallery-shell" data-theme={slug}>
     <header className="site-header gallery-header">
       <Brand />
-      <Link className="pill pill-outline top-outbox" href="/outbox"><Send size={15} />寄件箱</Link>
+      <div className="gallery-header-actions">
+        <button
+          type="button"
+          className="icon-btn gallery-sfx-btn"
+          aria-label={sfxMuted ? "开启手作音效" : "静音手作音效"}
+          title={sfxMuted ? "开启手作音效" : "静音手作音效"}
+          aria-pressed={!sfxMuted}
+          onClick={toggleSfx}
+        >
+          {sfxMuted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+        </button>
+        <Link className="pill pill-outline top-outbox" href="/outbox"><Send size={15} />寄件箱</Link>
+      </div>
     </header>
     <section className="gallery-main" aria-labelledby="gallery-title">
       <div className="hero-copy">
@@ -80,8 +103,15 @@ export default function Gallery() {
             draft={draft}
             mode="gallery"
             open={open}
-            onToggle={() => { playPaperOpenSound(); setOpen((value) => !value); }}
-            onTemplateSelect={(next) => choose(next, 1)}
+            onToggle={() => {
+              const next = !open;
+              playPaperOpenSound(next);
+              setOpen(next);
+            }}
+            onTemplateSelect={(next) => {
+              const nextIdx = TEMPLATES.findIndex((t) => t.slug === next);
+              choose(next, nextIdx >= selected ? 1 : -1);
+            }}
           />
         </div>
         <div className="gallery-caption" aria-live="polite">
@@ -112,7 +142,11 @@ export default function Gallery() {
         </button>)}
       </div>
       <span className="dock-divider" aria-hidden="true" />
-      <button type="button" className="pill pill-quiet dock-open" onClick={() => { playPaperOpenSound(); setOpen((value) => !value); }}><BookOpen size={17} />{open ? "合上贺卡" : "翻开贺卡"}</button>
+      <button type="button" className="pill pill-quiet dock-open" onClick={() => {
+        const next = !open;
+        playPaperOpenSound(next);
+        setOpen(next);
+      }}><BookOpen size={17} />{open ? "合上贺卡" : "翻开贺卡"}</button>
       <Link className="pill pill-primary dock-create" href={`/editor?template=${slug}`}>制作贺卡<ArrowRight size={17} className="pill-arrow" /></Link>
     </nav>
     <footer className="gallery-footer"><span>Birthday Cards</span><span>纸艺贺卡 · 私密链接分享</span></footer>

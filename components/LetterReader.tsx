@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadCoverBase, loadInsideArt, renderKeepsakeCard, renderVerticalKeepsakeCard } from "@/lib/art";
 import { defaultDraft, type CardDraft } from "@/lib/cards";
+import { playConfirmSound, playUiTickSound } from "@/lib/sfx";
 import { decodeSharedLetter } from "@/lib/share-codec";
 import CardScene from "./CardScene";
 import { Brand, playPaperOpenSound, playWaxCrackSound, Stars, useMusic, useToast } from "./Shared";
@@ -119,7 +120,7 @@ export default function LetterReader() {
   function toggleCard() {
     if (scene !== "opened") return;
     const next = !open;
-    playPaperOpenSound();
+    playPaperOpenSound(next);
     setOpen(next);
     if (!next) setFocusMessage(false);
     if (next && !hasOpenedCard.current) {
@@ -158,6 +159,7 @@ export default function LetterReader() {
   }
 
   async function switchKeepsakeMode(mode: "spread" | "poster") {
+    playUiTickSound(mode === "poster" ? 1.08 : 0.96);
     setKeepsakeMode(mode);
     setKeepsakeSavedNote("");
     try {
@@ -169,6 +171,7 @@ export default function LetterReader() {
 
   function downloadKeepsake() {
     if (!keepsakeUrl) return;
+    playConfirmSound();
     const safeName = (draft.recipient.trim() || "birthday").replace(/[\\/:*?"<>|]/g, "");
     const link = document.createElement("a");
     link.href = keepsakeUrl;

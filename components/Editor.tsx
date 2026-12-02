@@ -11,7 +11,7 @@ import {
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
 import CardScene from "@/components/CardScene";
-import { Brand, copyText, playPaperOpenSound, prepareSealSound, previewNoteKey, Stars, useMusic, useToast } from "@/components/Shared";
+import { Brand, copyText, playPaperOpenSound, previewNoteKey, Stars, useMusic, useToast } from "@/components/Shared";
 import { CardThumb, StickerThumb } from "@/components/Thumbnails";
 import { loadCoverArt, STICKER_BASE_SIZE } from "@/lib/art";
 import {
@@ -22,8 +22,10 @@ import {
 import { MAX_MESSAGE_LENGTH, MAX_NAME_LENGTH, MAX_STICKERS } from "@/lib/letters";
 import type { SceneImpulse } from "@/lib/scene-stage";
 import {
-  haptic, isSfxMuted, playInspireSound, playPaperSwishSound, playStickerPeelSound,
-  playStickerStickSound, playUiTickSound, playWaxDropSound, setSfxMuted,
+  haptic, isSfxMuted, playConfirmSound, playDrawerSound, playEnvelopeSlideSound, playInspireSound,
+  playPaperSwishSound, playSendSuccessSound, playSoftNudgeSound, playStickerPeelSound,
+  playStickerStickSound, playUiTickSound, playUndoRedoSound, playWaxDropSound, setSfxMuted,
+  startWaxHoldSound,
 } from "@/lib/sfx";
 import {
   clearEditorDraft, encodeSharedLetter, isValidAudioUrl, loadEditorDraft, MAX_CUSTOM_NOTES_LENGTH,
@@ -123,7 +125,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
   const shellRef = useRef<HTMLElement>(null);
   const dragOriginal = useRef<CardDraft | null>(null);
   const holdFrame = useRef<number | null>(null);
-  const sealSound = useRef<ReturnType<typeof prepareSealSound>>(null);
+  const sealSound = useRef<ReturnType<typeof startWaxHoldSound> | null>(null);
   const sending = useRef(false);
   const theme = TEMPLATES.find(({ slug }) => slug === draft.template) ?? TEMPLATES[0];
   const activeSticker = draft.stickers.find(({ id }) => id === selectedSticker);
@@ -138,17 +140,21 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
   }, []);
 
   const undo = useCallback(() => {
+    if (!past.length) return;
+    playUndoRedoSound(false);
     setHistory((current) => {
       const previous = current.past.at(-1);
       return previous ? { past: current.past.slice(0, -1), draft: previous, future: [current.draft, ...current.future] } : current;
     });
-  }, []);
+  }, [past.length]);
   const redo = useCallback(() => {
+    if (!future.length) return;
+    playUndoRedoSound(true);
     setHistory((current) => {
       const next = current.future[0];
       return next ? { past: cap(current.past, current.draft), draft: next, future: current.future.slice(1) } : current;
     });
-  }, []);
+  }, [future.length]);
 
   useEffect(() => {
     setMinimum(localDateValue());
@@ -184,6 +190,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
     const next = !sfxMuted;
     setSfxMuted(next);
     setSfxMutedState(next);
+    if (!next) playUiTickSound(1.1);
     notify(next ? "已关闭手作轻音效" : "已开启手作轻音效");
   }
 
@@ -250,23 +257,21 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
 
   useEffect(() => () => {
     if (holdFrame.current !== null) cancelAnimationFrame(holdFrame.current);
-    sealSound.current?.dispose();
+    sealSound.current?.cancel();
   }, []);
 
   function selectDrawer(id: Drawer) {
-    playUiTickSound(1.04);
+    const next = drawer === id ? null : id;
+    playDrawerSound(next !== null);
     setPreview(false);
-    setDrawer((value) => {
-      const next = value === id ? null : id;
-      if (next !== "stickers") setSelectedSticker(null);
-      return next;
-    });
+    setDrawer(next);
+    if (next !== "stickers") setSelectedSticker(null);
     if (id === "stickers" || id === "text") setOpen(true);
     if (id === "cover") setOpen(false);
   }
 
   function addSticker(type: StickerId) {
-    if (draft.stickers.length >= MAX_STICKERS) { notify(`这一页已经放了 ${MAX_STICKERS} 枚贴纸。`); return; }
+    if (draft.stickers.length >= MAX_STICKERS) { playSoftNudgeSound(); notify(`这一页已经放了 ${MAX_STICKERS} 枚贴纸。`); return; }
     const id = makeId();
     const spawnSlots: readonly [number, number][] = [
       [.23, .77], [.77, .28], [.23, .58], [.78, .56], [.38, .78], [.62, .28], [.24, .36], [.76, .42],
@@ -327,14 +332,16 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
 
   function startPacking() {
     if (!draft.recipient.trim()) {
+      playSoftNudgeSound();
       notify("在「Dear」后面写上 TA 的名字，寄件箱里靠它区分每一封");
       flushSync(() => { setDrawer("text"); setPreview(false); setOpen(true); });
       recipientInput.current?.focus();
       return;
     }
     stopMusic();
-    sealSound.current?.dispose();
-    sealSound.current = prepareSealSound();
+    sealSound.current?.cancel();
+    sealSound.current = null;
+    playEnvelopeSlideSound();
     setOpen(false);
     setPreview(false);
     setSelectedSticker(null);
@@ -349,6 +356,8 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
   function startHold() {
     if (holdFrame.current !== null || pack !== "unsealed") return;
     haptic(10);
+    sealSound.current?.cancel();
+    sealSound.current = startWaxHoldSound();
     const start = performance.now();
     const advance = (now: number) => {
       const complete = Math.min(1, (now - start) / holdDuration);
@@ -358,7 +367,8 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
         holdFrame.current = null;
         setPack("sealed");
         haptic([24, 30, 18]);
-        sealSound.current?.play();
+        sealSound.current?.finish();
+        sealSound.current = null;
       }
     };
     holdFrame.current = requestAnimationFrame(advance);
@@ -368,6 +378,8 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
     if (holdFrame.current === null) return;
     cancelAnimationFrame(holdFrame.current);
     holdFrame.current = null;
+    sealSound.current?.cancel();
+    sealSound.current = null;
     setProgress(0);
   }
 
@@ -386,7 +398,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
 
   function backToWriting() {
     stopHold();
-    sealSound.current?.dispose();
+    sealSound.current?.cancel();
     sealSound.current = null;
     setPack("none");
     setProgress(0);
@@ -420,6 +432,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
       });
       clearEditorDraft();
       setRestoredDraft(false);
+      playSendSuccessSound();
       setSent({ id, recipientPath, outboxPath });
     } catch (error) {
       notify(error instanceof Error ? error.message : "暂时无法生成链接，请重试。");
@@ -450,7 +463,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
   async function copy(path: string, key = "link") {
     try {
       await copyText(baseUrl + withBasePath(path));
-      playUiTickSound(1.16);
+      playConfirmSound();
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1800);
       notify("链接已复制");
@@ -466,7 +479,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
       : `给你寄了一封 3D 立体生日信，点开火漆看看吧 🎂\n${link}`;
     try {
       await copyText(message);
-      playUiTickSound(1.18);
+      playConfirmSound();
       setCopiedKey("wechat");
       window.setTimeout(() => setCopiedKey((cur) => (cur === "wechat" ? null : cur)), 1800);
       notify("微信发送文案已复制，直接粘贴给 TA 吧");
@@ -521,8 +534,10 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
           <CardScene draft={draft} mode={pack === "none" ? "editor" : "pack"} open={open} focusMessage={focusMessage} impulse={impulse} envelope={pack} sealProgress={progress} onReady={sceneReady}
             onToggle={pack === "none" ? () => {
               if (selectedSticker) { setSelectedSticker(null); return; }
-              playPaperOpenSound();
-              setOpen((value) => { if (value) setFocusMessage(false); return !value; });
+              const next = !open;
+              playPaperOpenSound(next);
+              setOpen(next);
+              if (!next) setFocusMessage(false);
             } : undefined}
             onStickerSelect={!preview && pack === "none" ? setSelectedSticker : undefined}
             selectedSticker={!preview ? selectedSticker : null} onStickerMove={!preview ? moveSticker : undefined} onStickerCommit={!preview ? finishSticker : undefined} />
@@ -539,26 +554,26 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
           {pack === "none" ? <div className="stage-caption-stack">
             {!preview && open && activeSticker ? (
               <div className="sticker-quickbar glass" role="toolbar" aria-label="贴纸快捷操作">
-                <button type="button" className="icon-btn" aria-label="向左旋转贴纸" title="左转 15°" onClick={() => { adjustSticker({ rotation: (activeSticker.rotation ?? 0) - 15 }); haptic(6); }}><RotateCcw size={15} /></button>
-                <button type="button" className="icon-btn" aria-label="向右旋转贴纸" title="右转 15°" onClick={() => { adjustSticker({ rotation: (activeSticker.rotation ?? 0) + 15 }); haptic(6); }}><RotateCw size={15} /></button>
+                <button type="button" className="icon-btn" aria-label="向左旋转贴纸" title="左转 15°" onClick={() => { adjustSticker({ rotation: (activeSticker.rotation ?? 0) - 15 }); playUiTickSound(0.94, -0.15); }}><RotateCcw size={15} /></button>
+                <button type="button" className="icon-btn" aria-label="向右旋转贴纸" title="右转 15°" onClick={() => { adjustSticker({ rotation: (activeSticker.rotation ?? 0) + 15 }); playUiTickSound(1.06, 0.15); }}><RotateCw size={15} /></button>
                 <i />
-                <button type="button" className="icon-btn" aria-label="缩小贴纸" title="缩小" onClick={() => { adjustSticker({ scale: Math.max(.4, Number((activeSticker.scale - .15).toFixed(2))) }); haptic(6); }}><Minus size={15} /></button>
-                <button type="button" className="icon-btn" aria-label="放大贴纸" title="放大" onClick={() => { adjustSticker({ scale: Math.min(1.6, Number((activeSticker.scale + .15).toFixed(2))) }); haptic(6); }}><Plus size={15} /></button>
+                <button type="button" className="icon-btn" aria-label="缩小贴纸" title="缩小" onClick={() => { adjustSticker({ scale: Math.max(.4, Number((activeSticker.scale - .15).toFixed(2))) }); playUiTickSound(0.92); }}><Minus size={15} /></button>
+                <button type="button" className="icon-btn" aria-label="放大贴纸" title="放大" onClick={() => { adjustSticker({ scale: Math.min(1.6, Number((activeSticker.scale + .15).toFixed(2))) }); playUiTickSound(1.1); }}><Plus size={15} /></button>
                 <i />
                 <button type="button" className="icon-btn sticker-quick-del" aria-label="撕掉贴纸" title="撕掉贴纸" onClick={deleteSticker}><Trash2 size={15} /></button>
-                <button type="button" className="sticker-quick-done" onClick={() => setSelectedSticker(null)}><Check size={14} />完成</button>
+                <button type="button" className="sticker-quick-done" onClick={() => { playUiTickSound(1.12); setSelectedSticker(null); }}><Check size={14} />完成</button>
               </div>
             ) : (
               <div className="stage-view glass">
-                <button type="button" aria-pressed={!open} onClick={() => { if (open) playPaperOpenSound(); setOpen(false); setFocusMessage(false); }}>封面 <span>1/2</span></button>
-                <button type="button" aria-pressed={open} onClick={() => { if (!open) playPaperOpenSound(); setOpen(true); }}>内页 <span>2/2</span></button>
+                <button type="button" aria-pressed={!open} onClick={() => { if (open) playPaperOpenSound(false); setOpen(false); setFocusMessage(false); }}>封面 <span>1/2</span></button>
+                <button type="button" aria-pressed={open} onClick={() => { if (!open) playPaperOpenSound(true); setOpen(true); }}>内页 <span>2/2</span></button>
                 <i />
                 {open ? (
-                  <button type="button" className="stage-fold" aria-pressed={focusMessage} onClick={() => setFocusMessage((v) => !v)}>
+                  <button type="button" className="stage-fold" aria-pressed={focusMessage} onClick={() => { playUiTickSound(focusMessage ? 0.94 : 1.08); setFocusMessage((v) => !v); }}>
                     {focusMessage ? <Minimize2 size={14} /> : <Maximize2 size={14} />}{focusMessage ? "看双页" : "放大写字"}
                   </button>
                 ) : (
-                  <button type="button" className="stage-fold" onClick={() => { playPaperOpenSound(); setOpen(true); }}><BookOpen size={15} />翻开贺卡</button>
+                  <button type="button" className="stage-fold" onClick={() => { playPaperOpenSound(true); setOpen(true); }}><BookOpen size={15} />翻开贺卡</button>
                 )}
               </div>
             )}

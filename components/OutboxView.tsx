@@ -4,7 +4,7 @@ import { CakeSlice, Check, Coffee, Copy, ExternalLink, Flower2, Gift, Heart, Loc
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { TEMPLATES } from "@/lib/cards";
-import { playUiTickSound } from "@/lib/sfx";
+import { playConfirmSound, playSoftNudgeSound, playStickerPeelSound } from "@/lib/sfx";
 import { deleteLocalOutboxItem, loadLocalOutbox, withBasePath, type LocalOutboxItem } from "@/lib/share-codec";
 import { Brand, copyText, useToast } from "./Shared";
 import styles from "./OutboxView.module.css";
@@ -59,7 +59,7 @@ export default function OutboxView() {
     try {
       const fullUrl = new URL(withBasePath(sharePath), window.location.origin).href;
       await copyText(fullUrl);
-      playUiTickSound(1.16);
+      playConfirmSound();
       setCopiedId(id);
       window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1800);
       notify("收件链接已复制");
@@ -70,9 +70,11 @@ export default function OutboxView() {
 
   function removeLetter(id: string) {
     if (confirmDeleteId !== id) {
+      playSoftNudgeSound();
       setConfirmDeleteId(id);
       return;
     }
+    playStickerPeelSound();
     setConfirmDeleteId(null);
     setLetters(deleteLocalOutboxItem(id));
     notify("已从本机寄件箱移除");
