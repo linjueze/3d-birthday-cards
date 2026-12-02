@@ -326,40 +326,39 @@ export function playCardSwitchSound(dir: 1 | -1, index: number, total: number) {
   });
 }
 
-/** Directional cotton-cardstock fold sound: airy upward unfold vs. cushioned downward close. */
+/** Gilded Harp Gliss card open/close sound: airy paper lift + warm harp arpeggio vs. gentle 2-note resolution. */
 export function playPaperOpenSound(opening = true) {
   haptic(opening ? 8 : 6);
   withAudio((eng, now) => {
-    const p = jitter(1, 0.035);
     if (opening) {
-      // Unfolding handmade cotton cardstock: full-bodied upward airy brush + gentle lift
-      noiseBurst(eng, now, 0.24, {
+      // Soft low-passed warm paper air lift + 4-note gilded harp glissando (C5 -> E5 -> G5 -> C6)
+      noiseBurst(eng, now, 0.16, {
         pink: true,
-        filterType: "bandpass",
-        freqStart: 740 * p,
-        freqMid: 2200 * p,
-        freqEnd: 1520 * p,
-        q: 1.0,
-        vol: 0.32,
-        attack: 0.042,
+        filterType: "lowpass",
+        freqStart: 380,
+        freqMid: 950,
+        freqEnd: 480,
+        q: 0.7,
+        vol: 0.12,
+        attack: 0.03,
         shape: "swell",
-        reverb: 0.34,
+        reverb: 0.3,
       });
-      tone(eng, now + 0.04, 0.12, 220 * p, 345 * p, 0.038, "sine", 0, 0.3);
+      const harp = [
+        [523.25, 0, -0.18, 0.075],
+        [659.25, 0.036, -0.06, 0.07],
+        [783.99, 0.074, 0.08, 0.085],
+        [1046.5, 0.115, 0.18, 0.048],
+      ] as const;
+      for (const [freq, offset, pan, vol] of harp) {
+        tone(eng, now + offset, 0.42, freq, freq, vol, "sine", pan, 0.65);
+        tone(eng, now + offset, 0.22, freq * 2, freq * 2, vol * 0.22, "triangle", pan, 0.55);
+      }
     } else {
-      // Closing the card: warm downward fold sweep + cushioned cover settle thump
-      noiseBurst(eng, now, 0.19, {
-        pink: true,
-        filterType: "bandpass",
-        freqStart: 1900 * p,
-        freqEnd: 580 * p,
-        q: 1.05,
-        vol: 0.29,
-        attack: 0.024,
-        shape: "swell",
-        reverb: 0.28,
-      });
-      tone(eng, now + 0.09, 0.068, 170 * p, 64 * p, 0.105, "sine", 0, 0.2);
+      // Gentle 2-note harp resolution (E5 -> C5) + cushioned cardstock settle
+      tone(eng, now, 0.24, 659.25, 659.25, 0.06, "sine", 0.08, 0.5);
+      tone(eng, now + 0.048, 0.3, 523.25, 523.25, 0.072, "sine", -0.08, 0.55);
+      tone(eng, now + 0.065, 0.07, 155, 68, 0.095, "sine", 0, 0.18);
     }
   });
 }
