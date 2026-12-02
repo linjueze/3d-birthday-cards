@@ -307,13 +307,30 @@ export default function CardScene(props: SceneProps) {
     currentTarget.setPointerCapture(pointerId);
   }
 
+  useEffect(() => {
+    setCursorLabel((current) => {
+      if (!current || current.startsWith("切换") || current === "拖动贴纸") return current;
+      return props.open
+        ? (props.mode === "editor" ? "拖动旋转 · 点击翻合" : "拖动旋转 · 点击合上")
+        : "拖动看烫金 · 点击翻开";
+    });
+  }, [props.open, props.mode]);
+
   function updateHoverCursor(event: PointerEvent<HTMLDivElement>) {
     if (event.pointerType !== "mouse" || gesture.current || !canZoom) return;
     const pill = cursorPillRef.current;
     const surface = root.current;
     if (pill && surface) {
       const rect = surface.getBoundingClientRect();
-      pill.style.transform = `translate3d(${(event.clientX - rect.left + 16).toFixed(1)}px, ${(event.clientY - rect.top + 18).toFixed(1)}px, 0)`;
+      const pillW = pill.offsetWidth || 138;
+      const pillH = pill.offsetHeight || 28;
+      const rawX = event.clientX - rect.left;
+      const rawY = event.clientY - rect.top;
+      const x = rawX + 16 + pillW > rect.width - 8
+        ? Math.max(8, rawX - pillW - 14)
+        : Math.max(8, rawX + 16);
+      const y = Math.min(rect.height - pillH - 8, Math.max(8, rawY + 18));
+      pill.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
     }
     const now = performance.now();
     if (now - lastHoverProbe.current < 55) return;

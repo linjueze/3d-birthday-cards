@@ -98,8 +98,8 @@ button:disabled { cursor: default; }
 .icon-btn:disabled { opacity: .32; }
 
 /* Animated golden soundwave bars (Design Spells music-playing indicator) */
-.sound-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 13px; padding: 0 2px; }
-.sound-bars i { display: block; width: 2.2px; height: 100%; border-radius: 2px; background: currentColor; transform-origin: bottom; animation: sound-eq .85s var(--ease-snappy) infinite alternate; }
+.sound-bars { display: inline-flex; align-items: flex-end; justify-content: center; gap: 2.5px; width: 15px; height: 14px; flex: none; }
+.sound-bars i { display: block; width: 2.5px; height: 13px; border-radius: 2px; background: currentColor; transform-origin: bottom; animation: sound-eq .85s var(--ease-snappy) infinite alternate; }
 .sound-bars i:nth-child(1) { animation-delay: 0ms; }
 .sound-bars i:nth-child(2) { animation-delay: -280ms; }
 .sound-bars i:nth-child(3) { animation-delay: -560ms; }
@@ -224,7 +224,7 @@ button:disabled { cursor: default; }
 .dock-create { min-height: 47px; padding-inline: 22px; }
 .gallery-footer { width: min(calc(100% - 112px), 1320px); min-height: 62px; margin: 9px auto 0; display: flex; justify-content: space-between; align-items: center; color: #786a64; border-top: 1px solid #ece4e1; font-size: 11px; letter-spacing: .06em; }
 
-.toast-layer { position: fixed; z-index: 30; top: 95px; left: 50%; width: max-content; max-width: calc(100% - 24px); transform: translateX(-50%); pointer-events: none; }
+.toast-layer { position: fixed; z-index: 30; top: 14px; left: 50%; width: max-content; max-width: calc(100% - 24px); transform: translateX(-50%); pointer-events: none; }
 .toast { display: flex; align-items: center; gap: 10px; padding: 6px 7px 6px 15px; border: 1px solid #e8d8d4; border-radius: 999px; background: #fffdfa; color: #603b40; box-shadow: 0 12px 36px #55332920; pointer-events: none; font-size: 13px; line-height: 1.45; animation: enter-toast .23s ease-out both; }
 .toast > svg { flex: none; }
 .toast .icon-btn { width: 34px; height: 34px; pointer-events: auto; }

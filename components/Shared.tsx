@@ -193,9 +193,9 @@ export function useMusic(music: Music) {
       sequence.forEach(([note, duration], index) => {
         if (note > 0) {
           const pan = Math.max(-0.32, Math.min(0.32, (note - 65) / 24));
-          playMusicBoxBell(eng.ctx, bus, note + 12, at, .072, undefined, pan);
+          playMusicBoxBell(eng.ctx, bus, note + 12, at, .125, undefined, pan);
           if (index % 3 === 0) {
-            playMusicBoxBell(eng.ctx, bus, note - 12, at + .045, .022, undefined, -pan * 0.6);
+            playMusicBoxBell(eng.ctx, bus, note - 12, at + .045, .042, undefined, -pan * 0.6);
           }
         }
         at += duration;
