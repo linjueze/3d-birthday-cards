@@ -13,6 +13,9 @@ type ActiveGesture = {
   startY: number;
   lastX: number;
   lastY: number;
+  lastTime: number;
+  vx: number;
+  vy: number;
   hit: SceneHit;
   moved: boolean;
   panning: boolean;
@@ -176,6 +179,12 @@ export default function CardScene(props: SceneProps) {
   const fallbackZoom = useRef({ scale: 1, x: 0, y: 0 });
   const [gpu, setGpu] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [cursorLabel, setCursorLabel] = useState("");
+  const [cursorVisible, setCursorVisible] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const cursorPillRef = useRef<HTMLDivElement>(null);
+  const lastHoverProbe = useRef(0);
+  const lastTapTime = useRef(0);
   const draggingStickerRef = useRef<string | null>(null);
   const canZoom = !props.envelope || props.envelope === "none" || props.envelope === "opened";
 
@@ -292,9 +301,38 @@ export default function CardScene(props: SceneProps) {
     const hit = gpu && stage.current ? stage.current.hit(clientX, clientY) : fallbackHit(event.target as HTMLElement, currentTarget, props, clientX, clientY);
     const touchPan = event.pointerType === "touch" && zoom > 1.05 && !hit.sticker;
     const panning = canZoom && zoom > 1.02 && (isRightPan || event.shiftKey || touchPan);
-    gesture.current = { id: pointerId, startX: clientX, startY: clientY, lastX: clientX, lastY: clientY, hit, moved: false, panning };
+    gesture.current = { id: pointerId, startX: clientX, startY: clientY, lastX: clientX, lastY: clientY, lastTime: performance.now(), vx: 0, vy: 0, hit, moved: false, panning };
     if (hit.sticker && !panning) props.onStickerSelect?.(hit.sticker);
     currentTarget.setPointerCapture(pointerId);
+  }
+
+  function updateHoverCursor(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== "mouse" || gesture.current || !canZoom) return;
+    const pill = cursorPillRef.current;
+    const surface = root.current;
+    if (pill && surface) {
+      const rect = surface.getBoundingClientRect();
+      pill.style.transform = `translate3d(${(event.clientX - rect.left + 16).toFixed(1)}px, ${(event.clientY - rect.top + 18).toFixed(1)}px, 0)`;
+    }
+    const now = performance.now();
+    if (now - lastHoverProbe.current < 55) return;
+    lastHoverProbe.current = now;
+    const hit = gpu && stage.current ? stage.current.hit(event.clientX, event.clientY) : {};
+    if (!hit.slug) {
+      setCursorVisible(false);
+      return;
+    }
+    let nextLabel = "拖动看烫金 · 点击翻开";
+    if (hit.slug !== props.draft.template) {
+      const tpl = TEMPLATES.find((t) => t.slug === hit.slug);
+      nextLabel = tpl ? `切换「${tpl.name}」` : "切换封面";
+    } else if (hit.sticker) {
+      nextLabel = "拖动贴纸";
+    } else if (props.open) {
+      nextLabel = props.mode === "editor" ? "拖动旋转 · 点击翻合" : "拖动旋转 · 点击合上";
+    }
+    setCursorLabel(nextLabel);
+    setCursorVisible(true);
   }
 
   function pointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -308,12 +346,21 @@ export default function CardScene(props: SceneProps) {
       }
     }
     const active = gesture.current;
-    if (!active || active.id !== event.pointerId) return;
+    if (!active || active.id !== event.pointerId) {
+      updateHoverCursor(event);
+      return;
+    }
     const dx = event.clientX - active.lastX;
     const dy = event.clientY - active.lastY;
     if (!active.moved && Math.hypot(event.clientX - active.startX, event.clientY - active.startY) <= 4) return;
+    const now = performance.now();
+    const dt = Math.max(.008, (now - active.lastTime) / 1000);
+    active.vx = active.vx * .45 + (dx / dt) * .55;
+    active.vy = active.vy * .45 + (dy / dt) * .55;
+    active.lastTime = now;
     active.lastX = event.clientX;
     active.lastY = event.clientY;
+    if (!active.moved) setIsDragging(true);
     active.moved = true;
 
     if (active.panning) {
@@ -359,6 +406,7 @@ export default function CardScene(props: SceneProps) {
     const active = gesture.current;
     if (!active || active.id !== event.pointerId) return;
     gesture.current = null;
+    setIsDragging(false);
     if (active.panning) return;
     if (active.hit.sticker) {
       if (draggingStickerRef.current) {
@@ -368,8 +416,22 @@ export default function CardScene(props: SceneProps) {
       if (active.moved) props.onStickerCommit?.();
       return;
     }
-    if (active.moved || cancelled || !active.hit.slug) return;
+    if (active.moved) {
+      if (!cancelled && active.hit.slug === props.draft.template && gpu && stage.current && performance.now() - active.lastTime < 90) {
+        stage.current.fling(active.vx, active.vy);
+      }
+      return;
+    }
+    if (cancelled || !active.hit.slug) return;
     if (active.hit.slug === props.draft.template) {
+      const now = performance.now();
+      if (canZoom && now - lastTapTime.current < 270) {
+        lastTapTime.current = 0;
+        if (zoom > 1.15) resetView();
+        else applyZoomTo(1.65);
+        return;
+      }
+      lastTapTime.current = now;
       if (props.mode === "editor" && props.open && (active.hit.area === "left" || active.hit.area === "right") && props.onPageClick) {
         props.onPageClick(active.hit.area);
       } else {
@@ -408,10 +470,18 @@ export default function CardScene(props: SceneProps) {
         onPointerMove={pointerMove}
         onPointerUp={(event) => pointerEnd(event)}
         onPointerCancel={(event) => pointerEnd(event, true)}
+        onPointerLeave={() => setCursorVisible(false)}
         onLostPointerCapture={(event) => pointerEnd(event, true)}
       >
         <div ref={host} className="absolute inset-0" aria-hidden="true" />
         {!gpu && <Fallback {...props} />}
+      </div>
+      <div
+        ref={cursorPillRef}
+        className={`scene-cursor-pill ${cursorVisible && cursorLabel && !isDragging && canZoom ? "is-visible" : ""}`}
+        aria-hidden="true"
+      >
+        {cursorLabel}
       </div>
       {canZoom && (
         <div

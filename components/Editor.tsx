@@ -23,7 +23,7 @@ import { MAX_MESSAGE_LENGTH, MAX_NAME_LENGTH, MAX_STICKERS } from "@/lib/letters
 import type { SceneImpulse } from "@/lib/scene-stage";
 import {
   haptic, isSfxMuted, playInspireSound, playPaperSwishSound, playStickerPeelSound,
-  playStickerStickSound, playWaxDropSound, setSfxMuted,
+  playStickerStickSound, playUiTickSound, playWaxDropSound, setSfxMuted,
 } from "@/lib/sfx";
 import {
   clearEditorDraft, encodeSharedLetter, isValidAudioUrl, loadEditorDraft, MAX_CUSTOM_NOTES_LENGTH,
@@ -112,6 +112,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
   const [sfxMuted, setSfxMutedState] = useState(false);
   const [craftBurst, setCraftBurst] = useState(0);
   const [typing, setTyping] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [customNotesInput, setCustomNotesInput] = useState<string>(CUSTOM_NOTE_SAMPLES[0].notes);
   const [customUrlInput, setCustomUrlInput] = useState("");
   const hydratedDraft = useRef(false);
@@ -253,6 +254,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
   }, []);
 
   function selectDrawer(id: Drawer) {
+    playUiTickSound(1.04);
     setPreview(false);
     setDrawer((value) => {
       const next = value === id ? null : id;
@@ -445,8 +447,14 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
     notify("已清空草稿，可以重新开始写了。");
   }
 
-  async function copy(path: string) {
-    try { await copyText(baseUrl + withBasePath(path)); notify("链接已复制"); }
+  async function copy(path: string, key = "link") {
+    try {
+      await copyText(baseUrl + withBasePath(path));
+      playUiTickSound(1.16);
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1800);
+      notify("链接已复制");
+    }
     catch { notify("可以选中链接并手动复制。"); }
   }
 
@@ -458,6 +466,9 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
       : `给你寄了一封 3D 立体生日信，点开火漆看看吧 🎂\n${link}`;
     try {
       await copyText(message);
+      playUiTickSound(1.18);
+      setCopiedKey("wechat");
+      window.setTimeout(() => setCopiedKey((cur) => (cur === "wechat" ? null : cur)), 1800);
       notify("微信发送文案已复制，直接粘贴给 TA 吧");
     } catch {
       notify("暂时无法自动复制，可以手动复制链接。");
@@ -467,6 +478,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
   return <main
     ref={shellRef}
     className="editor-shell"
+    data-theme={draft.template}
     data-pack={pack}
     data-panel={nextPanel ? "open" : "closed"}
     data-drawer={nextPanel ? (pack === "sealed" ? "sealed" : (drawer ?? "none")) : "none"}
@@ -481,7 +493,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
         <span className={pack !== "none" ? "current-step" : ""}><span>2</span>封装</span>
       </div>
       {pack === "none"
-        ? <button type="button" className="pill pill-primary editor-next" onClick={startPacking}>下一步 <ArrowRight size={16} /></button>
+        ? <button type="button" className={`pill pill-primary editor-next ${draft.recipient.trim() ? "is-ready" : ""}`} onClick={startPacking}>下一步 <ArrowRight size={16} className="pill-arrow" /></button>
         : <span className="editor-header-end">{sent ? <><Check size={16} /> 已生成</> : pack === "sealed" ? <><Check size={16} /> 已盖火漆</> : <><Stamp size={16} /> 封装中</>}</span>}
     </header>
     <div className={`editor-workspace ${nextPanel ? "editor-with-panel" : ""}`}>
@@ -625,10 +637,10 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
         </>}
         {drawer === "text" && <div className="text-tools">
           <label className="field"><span>收件人</span><span className="recipient-field"><span>Dear</span><input ref={recipientInput} value={draft.recipient} onChange={(event) => { edit({ recipient: event.target.value }); setOpen(true); }} maxLength={MAX_NAME_LENGTH} placeholder="TA 的名字" /></span></label>
-          <label className="field"><span>生日祝福</span><textarea rows={4} value={draft.message} onChange={(event) => { edit({ message: event.target.value }); setOpen(true); }} maxLength={MAX_MESSAGE_LENGTH} placeholder="把想说的话写在这里…" /></label>
+          <label className="field"><span className="field-head-row"><span>生日祝福</span><small className="char-count">{draft.message.length} / {MAX_MESSAGE_LENGTH}</small></span><textarea rows={4} value={draft.message} onChange={(event) => { edit({ message: event.target.value }); setOpen(true); }} maxLength={MAX_MESSAGE_LENGTH} placeholder="把想说的话写在这里…" /></label>
           <label className="field"><span>落款</span><input value={draft.sender} onChange={(event) => { edit({ sender: event.target.value }); setOpen(true); }} maxLength={MAX_NAME_LENGTH} placeholder="你的名字" /></label>
-          <div className="field"><span>书写字体</span><div className="font-options">{FONT_OPTIONS.map((font) => <button type="button" key={font.id} aria-pressed={draft.font === font.id} onClick={() => edit({ font: font.id })} style={{ fontFamily: `"${font.family}", serif` }}>{font.label}</button>)}</div></div>
-          <div className="field"><span>钢笔墨水色</span><div className="ink-options" role="radiogroup" aria-label="选择钢笔墨水色">{INK_OPTIONS.map((ink) => <button type="button" key={ink.id} role="radio" aria-checked={(draft.ink ?? "sepia") === ink.id} onClick={() => { edit({ ink: ink.id }); setOpen(true); haptic(6); }}><i style={{ backgroundColor: ink.color }} /><span>{ink.label}</span></button>)}</div></div>
+          <div className="field"><span>书写字体</span><div className="font-options">{FONT_OPTIONS.map((font) => <button type="button" key={font.id} aria-pressed={draft.font === font.id} onClick={() => { playUiTickSound(1.06); edit({ font: font.id }); }} style={{ fontFamily: `"${font.family}", serif` }}>{font.label}</button>)}</div></div>
+          <div className="field"><span>钢笔墨水色</span><div className="ink-options" role="radiogroup" aria-label="选择钢笔墨水色">{INK_OPTIONS.map((ink) => <button type="button" key={ink.id} role="radio" aria-checked={(draft.ink ?? "sepia") === ink.id} onClick={() => { playUiTickSound(1.1); edit({ ink: ink.id }); setOpen(true); }}><i style={{ backgroundColor: ink.color }} /><span>{ink.label}</span></button>)}</div></div>
           <details className="wishes"><summary><Sparkles size={15} /> 选一句生日祝福 <ChevronRight size={15} /></summary>
             <div className="wish-tabs" role="tablist" aria-label="祝福分类">
               {WISH_GROUPS.map((group, idx) => (
@@ -754,7 +766,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
           </div>
 
           <button type="button" className="option-row" aria-pressed={draft.music.kind === "none"} onClick={() => edit({ music: silentMusic })}><Pause size={20} /><span><strong>无背景音乐</strong><small>安静地读一封信</small></span>{draft.music.kind === "none" && <Check size={17} />}</button>
-          {draft.music.kind !== "none" && <button type="button" className="pill pill-outline music-preview" onClick={toggleMusic}>{playing ? <Pause size={16} /> : <Play size={16} />}{playing ? "停止试听" : "试听当前音乐"}</button>}
+          {draft.music.kind !== "none" && <button type="button" className={`pill pill-outline music-preview ${playing ? "is-playing" : ""}`} onClick={toggleMusic}>{playing ? <span className="sound-bars" aria-hidden="true"><i /><i /><i /></span> : <Play size={16} />}{playing ? "停止试听" : "试听当前音乐"}</button>}
         </div>}
       </aside>}
 
@@ -766,15 +778,15 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
           <div className="share-field">
             <label htmlFor="recipient-link">收件人专属链接</label>
             <div><input id="recipient-link" readOnly value={baseUrl + withBasePath(sent.recipientPath)} onFocus={(event) => event.currentTarget.select()} />
-              <button type="button" className="icon-btn" aria-label="复制收件人链接" title="复制收件人链接" onClick={() => void copy(sent.recipientPath)}><Copy size={16} /></button>
+              <button type="button" className="icon-btn" aria-label="复制收件人链接" title="复制收件人链接" onClick={() => void copy(sent.recipientPath, "link")}>{copiedKey === "link" ? <Check size={16} /> : <Copy size={16} />}</button>
               <Link className="icon-btn" href={sent.recipientPath} target="_blank" rel="noreferrer" aria-label="打开预览" title="在新标签预览"><ExternalLink size={16} /></Link></div>
-            <button type="button" className="pill pill-primary share-copy-cta" onClick={() => void copyWeChatInvite(sent.recipientPath)}><MessageSquareShare size={16} />复制微信发送文案</button>
-            <button type="button" className="pill pill-outline share-copy-cta" onClick={() => void copy(sent.recipientPath)}><Copy size={15} />仅复制收件链接</button>
+            <button type="button" className="pill pill-primary share-copy-cta" onClick={() => void copyWeChatInvite(sent.recipientPath)}>{copiedKey === "wechat" ? <Check size={16} /> : <MessageSquareShare size={16} />}{copiedKey === "wechat" ? "已复制微信文案" : "复制微信发送文案"}</button>
+            <button type="button" className="pill pill-outline share-copy-cta" onClick={() => void copy(sent.recipientPath, "link")}>{copiedKey === "link" ? <Check size={15} /> : <Copy size={15} />}{copiedKey === "link" ? "链接已复制" : "仅复制收件链接"}</button>
           </div>
           <div className="share-field">
             <label htmlFor="outbox-link">本机寄件箱</label>
             <div><input id="outbox-link" readOnly value={baseUrl + withBasePath(sent.outboxPath)} onFocus={(event) => event.currentTarget.select()} />
-              <button type="button" className="icon-btn" aria-label="复制寄件箱链接" title="复制寄件箱链接" onClick={() => void copy(sent.outboxPath)}><Copy size={16} /></button>
+              <button type="button" className="icon-btn" aria-label="复制寄件箱链接" title="复制寄件箱链接" onClick={() => void copy(sent.outboxPath, "outbox")}>{copiedKey === "outbox" ? <Check size={16} /> : <Copy size={16} />}</button>
               <Link className="icon-btn" href={sent.outboxPath} target="_blank" rel="noreferrer" aria-label="打开寄件箱" title="打开寄件箱"><ExternalLink size={16} /></Link></div>
           </div>
           <div className="send-shortcuts">

@@ -363,6 +363,25 @@ export function playWaxDropSound() {
   });
 }
 
+/** Whisper-quiet tactile detent click for studio tabs, ink chips, and swatches (userinterface.wiki style). */
+export function playUiTickSound(pitch = 1) {
+  haptic(4);
+  withAudio((ctx, now) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(640 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(220 * pitch, now + .022);
+    gain.gain.setValueAtTime(.0001, now);
+    gain.gain.exponentialRampToValueAtTime(.019, now + .003);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + .024);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + .03);
+    return 120;
+  });
+}
+
 /** Bright sparkle arpeggio when triggering Random Studio Inspiration. */
 export function playInspireSound() {
   haptic([10, 35, 16]);

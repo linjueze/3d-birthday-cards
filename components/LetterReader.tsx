@@ -1,6 +1,6 @@
 "use client";
 
-import { AlignLeft, BookHeart, BookOpen, Clock3, Download, LockKeyhole, MailOpen, Maximize2, Minimize2, PenLine, Rotate3D, Volume2, VolumeX, X } from "lucide-react";
+import { AlignLeft, BookHeart, BookOpen, Clock3, Download, LockKeyhole, MailOpen, Maximize2, Minimize2, PenLine, Rotate3D, VolumeX, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadCoverBase, loadInsideArt, renderKeepsakeCard, renderVerticalKeepsakeCard } from "@/lib/art";
@@ -184,7 +184,7 @@ export default function LetterReader() {
   const stageTitle = !loaded ? "生日信" : scene === "opened" ? `Dear ${recipient}` : `给 ${recipient} 的生日信`;
 
   return (
-    <main className={styles.page}>
+    <main className={styles.page} data-theme={draft.template}>
       <header className={`site-header ${styles.header}`}>
         <Brand />
         <span className={styles.headerNote}><MailOpen size={15} aria-hidden="true" /> 一封生日信</span>
@@ -258,8 +258,8 @@ export default function LetterReader() {
                     {open ? "合上贺卡" : "翻开贺卡"}
                   </button>
                   {draft.music.kind !== "none" && (
-                    <button type="button" className="pill pill-outline" aria-pressed={playing} onClick={toggleMusic}>
-                      {playing ? <Volume2 size={17} aria-hidden="true" /> : <VolumeX size={17} aria-hidden="true" />}
+                    <button type="button" className={`pill pill-outline ${playing ? "is-playing" : ""}`} aria-pressed={playing} onClick={toggleMusic}>
+                      {playing ? <span className="sound-bars" aria-hidden="true"><i /><i /><i /></span> : <VolumeX size={17} aria-hidden="true" />}
                       {playing ? "关闭音乐" : "播放音乐"}
                     </button>
                   )}

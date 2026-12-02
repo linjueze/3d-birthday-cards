@@ -149,6 +149,8 @@ export function createStage(
   let requestedYaw = 0;
   let pitch = 0;
   let yaw = 0;
+  let velYaw = 0;
+  let velPitch = 0;
   let targetGyroPitch = 0;
   let targetGyroYaw = 0;
   let gyroPitch = 0;
@@ -336,6 +338,8 @@ export function createStage(
       activeSlug = draft.template;
       requestedPitch = 0;
       requestedYaw = 0;
+      velYaw = 0;
+      velPitch = 0;
       if (requestedZoom !== 1 || requestedPanX !== 0 || requestedPanY !== 0) {
         requestedZoom = 1;
         requestedPanX = 0;
@@ -388,6 +392,15 @@ export function createStage(
     // during breaking reveal the card inside the pocket as soon as the flap starts lifting.
     const displayBook = !showEnvelope || (packaging && time < 2.28) || (breaking && time > .45);
     open = reducedMotion ? Number(Boolean(props.open) && !showEnvelope) : damp(open, Number(Boolean(props.open) && !showEnvelope), 8.7, dt);
+    if (!reducedMotion && (Math.abs(velYaw) > .0004 || Math.abs(velPitch) > .0004)) {
+      requestedYaw = THREE.MathUtils.clamp(requestedYaw + velYaw * dt, -.73, .73);
+      requestedPitch = THREE.MathUtils.clamp(requestedPitch + velPitch * dt, -.49, .49);
+      const decay = Math.exp(-5.4 * dt);
+      velYaw *= decay;
+      velPitch *= decay;
+      if (Math.abs(velYaw) <= .0004) velYaw = 0;
+      if (Math.abs(velPitch) <= .0004) velPitch = 0;
+    }
     pitch = damp(pitch, requestedPitch, 14, dt);
     yaw = damp(yaw, requestedYaw, 14, dt);
     const gyroWeight = !reducedMotion && zoom < 1.08 && !showEnvelope ? (1 - open * .55) : 0;
@@ -645,9 +658,18 @@ export function createStage(
   }
 
   function rotate(dx: number, dy: number) {
+    velYaw = 0;
+    velPitch = 0;
     requestedYaw = THREE.MathUtils.clamp(requestedYaw + dx * .006, -.73, .73);
     requestedPitch = THREE.MathUtils.clamp(requestedPitch + dy * .006, -.49, .49);
     wake();
+  }
+
+  function fling(vx: number, vy: number) {
+    if (reduced.matches) return;
+    velYaw = THREE.MathUtils.clamp(vx * .0055, -2.4, 2.4);
+    velPitch = THREE.MathUtils.clamp(vy * .0045, -1.6, 1.6);
+    if (Math.abs(velYaw) > .04 || Math.abs(velPitch) > .04) wake(950);
   }
 
   function zoomTo(nextZoom: number) {
@@ -704,7 +726,7 @@ export function createStage(
     renderer.domElement.remove();
   }
 
-  return { destroy, hit, rotate, paperPoint, zoomTo, zoomBy, pan, resetView };
+  return { destroy, hit, rotate, fling, paperPoint, zoomTo, zoomBy, pan, resetView };
 }
 
 export type SceneStage = NonNullable<ReturnType<typeof createStage>>;
