@@ -339,13 +339,11 @@ export function buildBook(
 
   const themedDraft = { ...draft, template: slug };
   let currentSpotDim = 1;
-  let currentPaper: PaperId = themedDraft.paper;
   const basePaperTint = new THREE.Color("#ffffff");
-  const kraftPaperTint = new THREE.Color("#f3dfc6");
   const recededTint = new THREE.Color("#faf4ec");
 
   function syncExteriorTint() {
-    exterior.color.copy(currentPaper === "kraft" ? kraftPaperTint : basePaperTint);
+    exterior.color.copy(basePaperTint);
     if (currentSpotDim < .999) {
       exterior.color.lerp(recededTint, (1 - currentSpotDim) * .28);
     }
@@ -490,7 +488,6 @@ export function buildBook(
         material.clearcoat = paper === "pearl" ? .31 : .02;
         material.needsUpdate = true;
       }
-      currentPaper = paper;
       syncExteriorTint();
       backing.color.set(template.color).multiply(new THREE.Color(paper === "kraft" ? "#ecd6b6" : "#ffffff"));
     }

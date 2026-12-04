@@ -3,12 +3,12 @@ import { balloon, blossom, bow, drawPath, ellipse, gift, gold, gradient, leaf, r
 
 export const coverPalette = {
   "candlelight-cake": { top: "#fff1db", middle: "#f5e4c5", bottom: "#e2cba4", ink: "#8c5138", lettering: "#93493f", arch: "#fff6e4", archBottom: "#f4debe", dark: false },
-  "starry-wish": { top: "#384664", middle: "#263655", bottom: "#151e39", ink: "#e4c18b", lettering: "#f4d399", arch: "#45516c", archBottom: "#222941", dark: true },
-  "bloom-garden": { top: "#dfdfc5", middle: "#c3ceb6", bottom: "#a1ae95", ink: "#586047", lettering: "#5c6350", arch: "#ead9ce", archBottom: "#d6bfac", dark: false },
-  "confetti-atelier": { top: "#924c54", middle: "#7e3c48", bottom: "#692f3c", ink: "#efd2a2", lettering: "#fbe0ab", arch: "#a86164", archBottom: "#883d4c", dark: true },
-  "sakura-mail": { top: "#f5e3e5", middle: "#e8c8cc", bottom: "#d6adb2", ink: "#7c3f4d", lettering: "#8a4253", arch: "#fdf5f2", archBottom: "#f3dfe0", dark: false },
-  "teddy-birthday": { top: "#f5e6d2", middle: "#e2c6a6", bottom: "#cca982", ink: "#6d4531", lettering: "#784930", arch: "#fbf4e8", archBottom: "#eedcc3", dark: false },
-  "atelier-tea": { top: "#e4ebd9", middle: "#cfd9c5", bottom: "#b4c3a8", ink: "#51604a", lettering: "#4e5d46", arch: "#f8f4e8", archBottom: "#eae2ce", dark: false },
+  "starry-wish": { top: "#3d5682", middle: "#344c74", bottom: "#273a5c", ink: "#e4c18b", lettering: "#f4d399", arch: "#45516c", archBottom: "#222941", dark: true },
+  "bloom-garden": { top: "#e7efe0", middle: "#dfe8d7", bottom: "#cedbc5", ink: "#586047", lettering: "#5c6350", arch: "#ead9ce", archBottom: "#d6bfac", dark: false },
+  "confetti-atelier": { top: "#b55568", middle: "#a84a5d", bottom: "#933c4e", ink: "#efd2a2", lettering: "#fbe0ab", arch: "#a86164", archBottom: "#883d4c", dark: true },
+  "sakura-mail": { top: "#fbe7e9", middle: "#f8dcdf", bottom: "#eec9cd", ink: "#7c3f4d", lettering: "#8a4253", arch: "#fdf5f2", archBottom: "#f3dfe0", dark: false },
+  "teddy-birthday": { top: "#f8e8d3", middle: "#f4dfc4", bottom: "#e8ceb0", ink: "#6d4531", lettering: "#784930", arch: "#fbf4e8", archBottom: "#eedcc3", dark: false },
+  "atelier-tea": { top: "#ebf0dc", middle: "#e4e9d2", bottom: "#d4dcc0", ink: "#51604a", lettering: "#4e5d46", arch: "#f8f4e8", archBottom: "#eae2ce", dark: false },
 } satisfies Record<TemplateSlug, Record<string, string | boolean>>;
 
 function arch(inset: number) {
