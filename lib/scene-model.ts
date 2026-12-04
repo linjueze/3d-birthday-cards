@@ -342,12 +342,12 @@ export function buildBook(
   let currentPaper: PaperId = themedDraft.paper;
   const basePaperTint = new THREE.Color("#ffffff");
   const kraftPaperTint = new THREE.Color("#f3dfc6");
-  const recededTint = new THREE.Color("#d9cfc8");
+  const recededTint = new THREE.Color("#faf4ec");
 
   function syncExteriorTint() {
     exterior.color.copy(currentPaper === "kraft" ? kraftPaperTint : basePaperTint);
     if (currentSpotDim < .999) {
-      exterior.color.lerp(recededTint, (1 - currentSpotDim) * .55);
+      exterior.color.lerp(recededTint, (1 - currentSpotDim) * .28);
     }
     foil.envMapIntensity = baseFoilEnv * currentSpotDim;
   }

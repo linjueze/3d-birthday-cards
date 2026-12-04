@@ -529,7 +529,7 @@ export function createStage(
         }
         continue;
       }
-      const spotDim = !gallery || active ? 1 : (sideOffset === 1 || sideOffset === 6 ? .90 : .80);
+      const spotDim = !gallery || active ? 1 : (sideOffset === 1 || sideOffset === 6 ? .96 : .92);
       book.setSpotlight(spotDim);
       book.animate(elapsed, active ? totalYaw : sideSlot.yaw * .3, active ? totalPitch : 0, active ? open : 0, reducedMotion, active ? props.draggingSticker : null);
 

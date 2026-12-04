@@ -1,11 +1,11 @@
 export const TEMPLATES = [
   { slug: "candlelight-cake", name: "烛光蛋糕", english: "Candlelight Cake", color: "#f4e6d3", ink: "#6b3d3b", accent: "#b78b51", description: "香草奶油、草莓和一点烛光。" },
-  { slug: "starry-wish", name: "星月许愿", english: "Starry Wish", color: "#192644", ink: "#e4c997", accent: "#d7b777", description: "把愿望托付给一弯金色的月亮。" },
-  { slug: "bloom-garden", name: "花束花园", english: "Bloom Garden", color: "#e9d8d5", ink: "#6d7051", accent: "#a8935e", description: "一束复古花园里刚摘下的花。" },
-  { slug: "confetti-atelier", name: "礼盒派对", english: "Confetti Atelier", color: "#713244", ink: "#f3d7a7", accent: "#d2a36d", description: "丝带、礼盒和热闹的一声惊喜。" },
-  { slug: "sakura-mail", name: "樱花来信", english: "Sakura Post", color: "#e8c8cc", ink: "#7c3f4d", accent: "#c5985c", description: "粉樱垂枝、丝带情书与金色蝴蝶。" },
-  { slug: "teddy-birthday", name: "奶油小熊", english: "Teddy's Birthday", color: "#e2c6a6", ink: "#6d4531", accent: "#c29252", description: "戴着派对帽的小熊、草莓杯糕与暖金气球。" },
-  { slug: "atelier-tea", name: "森系茶会", english: "Atelier Tea Party", color: "#cfd9c5", ink: "#51604a", accent: "#b29456", description: "骨瓷花茶、马卡龙与仙女棒莓果塔。" },
+  { slug: "starry-wish", name: "星月许愿", english: "Starry Wish", color: "#344c74", ink: "#e4c997", accent: "#d7b777", description: "把愿望托付给一弯金色的月亮。" },
+  { slug: "bloom-garden", name: "花束花园", english: "Bloom Garden", color: "#dfe8d7", ink: "#6d7051", accent: "#a8935e", description: "一束复古花园里刚摘下的花。" },
+  { slug: "confetti-atelier", name: "礼盒派对", english: "Confetti Atelier", color: "#a84a5d", ink: "#f3d7a7", accent: "#d2a36d", description: "丝带、礼盒和热闹的一声惊喜。" },
+  { slug: "sakura-mail", name: "樱花来信", english: "Sakura Post", color: "#f8dcdf", ink: "#7c3f4d", accent: "#c5985c", description: "粉樱垂枝、丝带情书与金色蝴蝶。" },
+  { slug: "teddy-birthday", name: "奶油小熊", english: "Teddy's Birthday", color: "#f4dfc4", ink: "#6d4531", accent: "#c29252", description: "戴着派对帽的小熊、草莓杯糕与暖金气球。" },
+  { slug: "atelier-tea", name: "森系茶会", english: "Atelier Tea Party", color: "#e4e9d2", ink: "#51604a", accent: "#b29456", description: "骨瓷花茶、马卡龙与仙女棒莓果塔。" },
 ] as const;
 
 export type TemplateSlug = typeof TEMPLATES[number]["slug"];
