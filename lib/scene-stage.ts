@@ -70,14 +70,49 @@ function span(value: number, start: number, end: number) {
 }
 
 function lights(scene: THREE.Scene) {
-  const ambient = new THREE.HemisphereLight("#fffdf8", "#b19583", 1.25);
-  const key = new THREE.DirectionalLight("#fff5e7", 1.7);
+  const ambient = new THREE.HemisphereLight("#fffdf8", "#b19583", 1.22);
+  const key = new THREE.DirectionalLight("#fff5e7", 1.66);
   key.position.set(-3.9, 5.85, 5);
-  const fill = new THREE.DirectionalLight("#fffdef", .69);
+  const fill = new THREE.DirectionalLight("#fffdef", .66);
   fill.position.set(3.7, -.4, 5);
   const rim = new THREE.DirectionalLight("#ffffff", .22);
   rim.position.set(2.8, 3.8, -3);
   scene.add(ambient, key, fill, rim);
+  return { key, fill, rim };
+}
+
+/**
+ * Builds a gentle warm-atelier reflection map scoped ONLY to metallic foil, gilded edges,
+ * and wax seals — NEVER applied globally to paper or inside pages so text & art stay crisp!
+ */
+function createAtelierEnvironment(renderer: THREE.WebGLRenderer) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color("#4a382c");
+
+  const addLightPanel = (color: string, intensity: number, w: number, h: number, x: number, y: number, z: number) => {
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity), side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    mesh.position.set(x, y, z);
+    mesh.lookAt(0, 0, 0);
+    envScene.add(mesh);
+    return { mesh, mat };
+  };
+
+  const panels = [
+    addLightPanel("#fff3dc", 1.85, 9, 6, -5.5, 7.2, 6.5),
+    addLightPanel("#ffe6b8", 1.35, 4.5, 9, 7.2, 2.2, 5.0),
+    addLightPanel("#e8d2be", 0.95, 12, 10, 0, -7.5, 2.0),
+  ];
+
+  const target = pmrem.fromScene(envScene, 0.055);
+  for (const p of panels) {
+    p.mesh.geometry.dispose();
+    p.mat.dispose();
+  }
+  pmrem.dispose();
+  return target;
 }
 
 function resolution(aspect: number) {
@@ -116,16 +151,18 @@ export function createStage(
   renderer.domElement.setAttribute("aria-hidden", "true");
   host.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
+  const envTarget = createAtelierEnvironment(renderer);
+  const metalEnv = envTarget.texture;
   const camera = new THREE.OrthographicCamera(-4, 4, 3, -3, .1, 40);
   camera.position.z = 14;
   const allMaps = buildPaperMaps();
   const books = new Map<TemplateSlug, { book: Book; shadow: ReturnType<typeof createShadow>; contact: ReturnType<typeof createShadow> }>();
-  const envelope = buildEnvelope(allMaps);
+  const envelope = buildEnvelope(allMaps, metalEnv);
   const envShadow = createShadow(.27);
   envShadow.renderOrder = -2;
   envShadow.position.z = -5.0;
   scene.add(envelope.root, envShadow);
-  lights(scene);
+  const rig = lights(scene);
 
   let width = 0;
   let height = 0;
@@ -196,7 +233,7 @@ export function createStage(
   function createBook(slug: TemplateSlug, draft: CardDraft, isPriority = slug === activeSlug) {
     let entry = books.get(slug);
     if (!entry) {
-      const book = buildBook(slug, draft, allMaps, wake, isPriority);
+      const book = buildBook(slug, draft, allMaps, wake, isPriority, metalEnv);
       const shadow = createShadow(.38);
       const contact = createShadow(.23);
       shadow.position.z = -5.2;
@@ -440,6 +477,8 @@ export function createStage(
 
     const totalPitch = pitch + gyroPitch + impPitch;
     const totalYaw = yaw + gyroYaw + impYaw;
+    // Subtle grazing light response ONLY when card is closed; keep inside reading light steady & calm.
+    rig.key.position.set(-3.9 + totalYaw * (1 - open) * 1.35, 5.85 - totalPitch * (1 - open) * .95, 5);
     zoom = reducedMotion ? requestedZoom : damp(zoom, requestedZoom, 12, dt);
     panX = reducedMotion ? requestedPanX : damp(panX, requestedPanX, 12, dt);
     panY = reducedMotion ? requestedPanY : damp(panY, requestedPanY, 12, dt);
@@ -490,6 +529,8 @@ export function createStage(
         }
         continue;
       }
+      const spotDim = !gallery || active ? 1 : (sideOffset === 1 || sideOffset === 6 ? .90 : .80);
+      book.setSpotlight(spotDim);
       book.animate(elapsed, active ? totalYaw : sideSlot.yaw * .3, active ? totalPitch : 0, active ? open : 0, reducedMotion, active ? props.draggingSticker : null);
 
       if (gallery) {
@@ -721,6 +762,8 @@ export function createStage(
     renderer.domElement.removeEventListener("webglcontextlost", handleContextLoss);
     document.fonts?.removeEventListener("loadingdone", refreshFonts);
     for (const { book } of books.values()) book.deactivate();
+    scene.environment = null;
+    envTarget.dispose();
     disposeScene(scene, allMaps);
     renderer.dispose();
     renderer.domElement.remove();

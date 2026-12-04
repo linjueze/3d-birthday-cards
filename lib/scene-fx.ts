@@ -150,19 +150,25 @@ function confettiSprite() {
 export interface FoilSheen {
   mesh: THREE.Mesh;
   setMap: (texture: THREE.Texture) => void;
+  setHeightMap: (texture: THREE.Texture | null, scale: number) => void;
   update: (elapsed: number, yaw: number, pitch: number, open: number, reduced: boolean) => void;
 }
 
 /**
- * Flowing diagonal gold-foil sheen masked strictly by foil.webp's alpha so only metallic
- * borders, filigree, lettering, and gold accents catch luminous sweeping glints.
+ * Flowing diagonal 24K gold-foil sheen + interactive micro-crystal metallic sparkle,
+ * masked strictly by foil.webp's alpha and displaced in lockstep with height.webp relief.
  */
 export function createFoilSheen(width: number, height: number, foilMap: THREE.Texture, darkTheme: boolean): FoilSheen {
+  const blankHeight = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+  blankHeight.needsUpdate = true;
+  const baseSheenOpacity = darkTheme ? .62 : .26;
   const uniforms = {
     uMap: { value: foilMap },
+    uHeight: { value: blankHeight as THREE.Texture },
+    uDispScale: { value: 0 },
     uSweep: { value: 0 },
     uTilt: { value: new THREE.Vector2(0, 0) },
-    uOpacity: { value: darkTheme ? .82 : .64 },
+    uOpacity: { value: baseSheenOpacity },
   };
 
   const material = new THREE.ShaderMaterial({
@@ -171,10 +177,14 @@ export function createFoilSheen(width: number, height: number, foilMap: THREE.Te
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */ `
+      uniform sampler2D uHeight;
+      uniform float uDispScale;
       varying vec2 vUv;
       void main() {
         vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        float h = texture2D(uHeight, uv).r;
+        vec3 displaced = position + normal * (h * uDispScale);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
@@ -183,23 +193,38 @@ export function createFoilSheen(width: number, height: number, foilMap: THREE.Te
       uniform vec2 uTilt;
       uniform float uOpacity;
       varying vec2 vUv;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(234.34, 435.345));
+        p += dot(p, p + 34.23);
+        return fract(p.x * p.y);
+      }
+
       void main() {
         vec4 tex = texture2D(uMap, vUv);
         if (tex.a < 0.04) discard;
         float diag = vUv.x * 0.78 + (1.0 - vUv.y) * 0.62;
-        // Primary slow breathing diagonal light sweep across gold foil
-        float band1 = exp(-pow((diag - uSweep) * 6.2, 2.0));
-        // Secondary interactive specular shimmer driven directly by card rotation tilt
-        float tiltCenter = 0.68 + uTilt.x * 0.68 - uTilt.y * 0.45;
-        float band2 = exp(-pow((diag - tiltCenter) * 4.4, 2.0)) * 0.58;
-        float glint = (band1 * 0.72 + band2) * tex.a * uOpacity;
-        vec3 goldTint = mix(vec3(1.0, 0.91, 0.68), vec3(1.0, 0.97, 0.86), clamp(band1, 0.0, 1.0));
-        gl_FragColor = vec4(goldTint * glint, glint);
+        // Restrained, narrow specular breath only along metallic strokes
+        float band1 = exp(-pow((diag - uSweep) * 8.2, 2.0));
+        // Interactive tilt sheen: zero when resting flat, emerges gracefully ONLY while tilting
+        float tiltAmt = clamp(length(uTilt) * 2.4, 0.0, 1.0);
+        float tiltCenter = 0.64 + uTilt.x * 0.78 - uTilt.y * 0.54;
+        float band2 = exp(-pow((diag - tiltCenter) * 6.0, 2.0)) * 0.52 * tiltAmt;
+
+        // Whisper-subtle 24K micro-foil glints ONLY during active rotation
+        vec2 cell = floor(vUv * vec2(300.0, 400.0));
+        float seed = hash21(cell);
+        float sparkle = pow(max(0.0, sin(seed * 6.2831 + uTilt.x * 14.0 + uTilt.y * 11.0)), 22.0);
+        float microGlint = sparkle * tiltAmt * band2 * 0.65;
+
+        float glint = (band1 * 0.45 + band2 + microGlint) * tex.a * uOpacity;
+        vec3 warmGold = mix(vec3(0.96, 0.80, 0.46), vec3(1.0, 0.94, 0.78), clamp(band1 + microGlint, 0.0, 1.0));
+        gl_FragColor = vec4(warmGold * glint, glint);
       }
     `,
   });
 
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height, 64, 84), material);
   mesh.renderOrder = 4;
 
   return {
@@ -207,16 +232,19 @@ export function createFoilSheen(width: number, height: number, foilMap: THREE.Te
     setMap(texture: THREE.Texture) {
       uniforms.uMap.value = texture;
     },
+    setHeightMap(texture: THREE.Texture | null, scale: number) {
+      uniforms.uHeight.value = texture ?? blankHeight;
+      uniforms.uDispScale.value = texture ? scale : 0;
+    },
     update(elapsed: number, yaw: number, pitch: number, open: number, reduced: boolean) {
       const vis = Math.max(0, 1 - open * 3.2);
       mesh.visible = vis > .01;
       if (!mesh.visible) return;
-      // 5.4s calm luxury cadence: sweeps smoothly for ~2.6s then rests gently
-      const cycle = (elapsed % 5.4) / 2.7;
+      const cycle = (elapsed % 7.2) / 2.6;
       const sweep = reduced ? -2.0 : (cycle <= 1 ? -0.35 + cycle * 2.15 : 2.2);
       uniforms.uSweep.value = sweep;
       uniforms.uTilt.value.set(yaw, pitch);
-      uniforms.uOpacity.value = (darkTheme ? .82 : .64) * vis;
+      uniforms.uOpacity.value = baseSheenOpacity * vis;
     },
   };
 }
@@ -285,10 +313,11 @@ export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
       const baseX = (i % 3 - 1) * .21 + Math.sin(i * 2.1) * .09;
       const speed = .14 + (i % 4) * .03;
       const offset = i * .37;
+      const depthZ = .025 + (i % 4) * .022;
       updaters.push((t, vis, reduced) => {
         if (reduced) { mat.opacity = 0; return; }
         const p = (t * speed + offset) % 1;
-        spark.position.set(baseX + Math.sin(p * Math.PI * 2 + i) * .06, .34 + p * .58, .006);
+        spark.position.set(baseX + Math.sin(p * Math.PI * 2 + i) * .06, .34 + p * .58, depthZ + p * .035);
         const fade = Math.sin(p * Math.PI);
         const twinkle = .65 + .35 * Math.sin(t * 6.5 + i * 2.3);
         mat.opacity = fade * twinkle * .72 * vis;
@@ -374,12 +403,13 @@ export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
       const startX = -.68 + (i / 5) * 1.1;
       const speed = .072 + (i % 3) * .018;
       const offset = i * .19;
+      const depthZ = .035 + (i % 3) * .032;
       updaters.push((t, vis, reduced) => {
         if (reduced) { mat.opacity = 0; return; }
         const p = (t * speed + offset) % 1;
         const x = startX + p * .42 + Math.sin(p * Math.PI * 2.4 + i) * .12;
         const y = .74 - p * 1.56;
-        petal.position.set(x, y, .008 + (i % 2) * .003);
+        petal.position.set(x, y, depthZ + Math.sin(p * Math.PI) * .025);
         petal.rotation.z = t * (.45 + (i % 3) * .18) + i;
         petal.rotation.x = Math.sin(t * 1.4 + i) * .5;
         const fade = Math.sin(p * Math.PI);
@@ -398,9 +428,10 @@ export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
       group.add(mote);
       const ang = (i / 8) * Math.PI * 2;
       const rad = .42 + (i % 3) * .16;
+      const moteZ = .022 + (i % 4) * .018;
       updaters.push((t, vis, reduced) => {
         const a = ang + (reduced ? 0 : t * .18);
-        mote.position.set(Math.cos(a) * rad, -.18 + Math.sin(a) * rad * 1.05 + (reduced ? 0 : Math.sin(t * 1.1 + i) * .04), .005);
+        mote.position.set(Math.cos(a) * rad, -.18 + Math.sin(a) * rad * 1.05 + (reduced ? 0 : Math.sin(t * 1.1 + i) * .04), moteZ);
         const pulse = reduced ? .45 : .3 + .7 * (.5 + .5 * Math.sin(t * 2.1 + i * 1.7));
         mat.opacity = pulse * .55 * vis;
       });
@@ -428,12 +459,13 @@ export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
       const baseX = -.74 + ((i * 37) % 100) / 100 * 1.48;
       const speed = .095 + (i % 4) * .022;
       const offset = i * .13;
+      const confZ = .03 + (i % 4) * .026;
       updaters.push((t, vis, reduced) => {
         if (reduced) { mat.opacity = 0; return; }
         const p = (t * speed + offset) % 1;
         const x = baseX + Math.sin(p * Math.PI * 2.6 + i) * .1;
         const y = .76 - p * 1.66;
-        piece.position.set(x, y, .007 + (i % 2) * .002);
+        piece.position.set(x, y, confZ + Math.sin(p * Math.PI) * .02);
         piece.rotation.z = t * (1.2 + (i % 3) * .4) + i;
         // Simulate 3D foil ribbon flip shimmer
         const flip = Math.cos(t * (2.6 + (i % 3) * .7) + i);
@@ -477,12 +509,13 @@ export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
       const startX = -.78 + (i / 6) * 1.32;
       const speed = .068 + (i % 3) * .017;
       const offset = i * .16;
+      const petalZ = .038 + (i % 3) * .034;
       updaters.push((t, vis, reduced) => {
         if (reduced) { mat.opacity = 0; return; }
         const p = (t * speed + offset) % 1;
         const x = startX + p * .46 + Math.sin(p * Math.PI * 2.3 + i) * .13;
         const y = .96 - p * 1.92;
-        petal.position.set(x, y, .008 + (i % 2) * .003);
+        petal.position.set(x, y, petalZ + Math.sin(p * Math.PI) * .025);
         petal.rotation.z = t * (.42 + (i % 3) * .16) + i * .9;
         petal.rotation.x = Math.sin(t * 1.5 + i) * .55;
         const fade = Math.sin(p * Math.PI);

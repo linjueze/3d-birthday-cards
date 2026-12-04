@@ -46,30 +46,120 @@ function studioMaterial(options: THREE.MeshPhysicalMaterialParameters) {
 
 function heightNormal(source: HTMLCanvasElement, strength: number, channel = 0) {
   const size = document.createElement("canvas");
-  size.width = 384;
-  size.height = 512;
+  size.width = 512;
+  size.height = 682;
   const context = size.getContext("2d")!;
   context.drawImage(source, 0, 0, size.width, size.height);
   const original = context.getImageData(0, 0, size.width, size.height).data;
   const output = context.createImageData(size.width, size.height);
-  for (let row = 0; row < size.height; row++) {
-    const top = Math.max(0, row - 1);
-    const bottom = Math.min(size.height - 1, row + 1);
-    for (let column = 0; column < size.width; column++) {
-      const left = Math.max(0, column - 1);
-      const right = Math.min(size.width - 1, column + 1);
-      const horizontal = (original[(row * size.width + right) * 4 + channel] - original[(row * size.width + left) * 4 + channel]) * strength / 255;
-      const vertical = (original[(bottom * size.width + column) * 4 + channel] - original[(top * size.width + column) * 4 + channel]) * strength / 255;
-      const normalLength = Math.hypot(horizontal, vertical, 1);
-      const index = (row * size.width + column) * 4;
-      output.data[index] = 128 - horizontal / normalLength * 127;
-      output.data[index + 1] = 128 + vertical / normalLength * 127;
+  const w = size.width;
+  const h = size.height;
+  const sample = (r: number, c: number) => original[(r * w + c) * 4 + channel];
+  for (let row = 0; row < h; row++) {
+    const rM1 = Math.max(0, row - 1);
+    const rP1 = Math.min(h - 1, row + 1);
+    const rM2 = Math.max(0, row - 2);
+    const rP2 = Math.min(h - 1, row + 2);
+    for (let col = 0; col < w; col++) {
+      const cM1 = Math.max(0, col - 1);
+      const cP1 = Math.min(w - 1, col + 1);
+      const cM2 = Math.max(0, col - 2);
+      const cP2 = Math.min(w - 1, col + 2);
+      // Blend sharp 1px letterpress edge bite with smooth 2px sculptural curvature
+      const dx = ((sample(row, cP1) - sample(row, cM1)) * .7 + (sample(row, cP2) - sample(row, cM2)) * .3) * strength / 255;
+      const dy = ((sample(rP1, col) - sample(rM1, col)) * .7 + (sample(rP2, col) - sample(rM2, col)) * .3) * strength / 255;
+      const normalLength = Math.hypot(dx, dy, 1);
+      const index = (row * w + col) * 4;
+      output.data[index] = 128 - dx / normalLength * 127;
+      output.data[index + 1] = 128 + dy / normalLength * 127;
       output.data[index + 2] = 128 + 127 / normalLength;
       output.data[index + 3] = 255;
     }
   }
   context.putImageData(output, 0, 0);
   return imageTexture(size, false);
+}
+
+/**
+ * Generates a silky-smooth grayscale displacement texture + subtle drop-shadow AO map
+ * from height.webp so subdivided cover relief curves smoothly in 3D with zero stair-stepping.
+ */
+function buildReliefDisplacement(source: HTMLCanvasElement, darkTheme: boolean) {
+  const w = 256;
+  const h = 342;
+  const dispCanvas = document.createElement("canvas");
+  dispCanvas.width = w;
+  dispCanvas.height = h;
+  const dCtx = dispCanvas.getContext("2d")!;
+  dCtx.filter = "blur(2.4px)";
+  dCtx.drawImage(source, 0, 0, w, h);
+  dCtx.filter = "none";
+
+  // Feather vertex displacement strictly to the central hero illustration window (u: 0.14..0.86, v: 0.34..0.83)
+  // so outer filigree borders, "Happy Birthday" display titles, and micro-motto text stay razor-aligned on tilt!
+  const smooth = (e0: number, e1: number, x: number) => {
+    const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  };
+  const dispImg = dCtx.getImageData(0, 0, w, h);
+  const dd = dispImg.data;
+  for (let row = 0; row < h; row++) {
+    const v = row / h;
+    const maskY = smooth(0.32, 0.40, v) * (1 - smooth(0.79, 0.85, v));
+    for (let col = 0; col < w; col++) {
+      const u = col / w;
+      const maskX = smooth(0.13, 0.21, u) * (1 - smooth(0.79, 0.87, u));
+      const m = maskX * maskY;
+      const idx = (row * w + col) * 4;
+      const val = Math.round(dd[idx] * m);
+      dd[idx] = dd[idx + 1] = dd[idx + 2] = val;
+      dd[idx + 3] = 255;
+    }
+  }
+  dCtx.putImageData(dispImg, 0, 0);
+
+  const aoCanvas = document.createElement("canvas");
+  aoCanvas.width = w;
+  aoCanvas.height = h;
+  const aCtx = aoCanvas.getContext("2d")!;
+  aCtx.filter = "blur(5.5px)";
+  aCtx.drawImage(dispCanvas, 3, 5, w, h);
+  aCtx.filter = "none";
+  const img = aCtx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const sr = darkTheme ? 6 : 54;
+  const sg = darkTheme ? 8 : 34;
+  const sb = darkTheme ? 18 : 26;
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = d[i] / 255;
+    const alpha = Math.pow(Math.max(0, lum - 0.14) / 0.86, 1.35) * (darkTheme ? 0.44 : 0.24);
+    d[i] = sr;
+    d[i + 1] = sg;
+    d[i + 2] = sb;
+    d[i + 3] = Math.round(alpha * 255);
+  }
+  aCtx.putImageData(img, 0, 0);
+
+  return {
+    displacement: imageTexture(dispCanvas, false),
+    aoShadow: imageTexture(aoCanvas, true),
+  };
+}
+
+/** Vertical letterpress hinge score-line texture subtle along the spine edge of the front cover. */
+function scoreLineTexture() {
+  const c = document.createElement("canvas");
+  c.width = 32;
+  c.height = 64;
+  const ctx = c.getContext("2d")!;
+  const g = ctx.createLinearGradient(0, 0, 32, 0);
+  g.addColorStop(0, "rgba(62,42,30,0)");
+  g.addColorStop(.38, "rgba(62,42,30,.14)");
+  g.addColorStop(.54, "rgba(255,252,246,.34)");
+  g.addColorStop(1, "rgba(255,252,246,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 32, 64);
+  return imageTexture(c, true);
 }
 
 export function buildPaperMaps() {
@@ -92,12 +182,14 @@ export function buildPaperMaps() {
 
 export type ScenePaperMaps = ReturnType<typeof buildPaperMaps>;
 
-function cardPlane(material: THREE.Material, x: number, z: number, back = false) {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(CARD_WIDTH, CARD_HEIGHT), material);
+function cardPlane(material: THREE.Material, x: number, z: number, back = false, segX = 1, segY = 1) {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(CARD_WIDTH, CARD_HEIGHT, segX, segY), material);
   mesh.position.set(x, 0, z);
   if (back) mesh.rotation.y = Math.PI;
   return mesh;
 }
+
+const RELIEF_DISP_SCALE = .050;
 
 export function buildBook(
   slug: TemplateSlug,
@@ -105,6 +197,7 @@ export function buildBook(
   allMaps: ScenePaperMaps,
   onMaterialChange: () => void,
   isPriority = true,
+  metalEnv?: THREE.Texture,
 ) {
   const template = TEMPLATES.find((item) => item.slug === slug)!;
   const hasExternalMaps = Object.keys(COVER_MANIFEST[slug].maps ?? {}).length > 0;
@@ -114,43 +207,80 @@ export function buildBook(
   hinge.position.set(-HALF_CARD, 0, COVER_CENTER);
   root.add(hinge);
 
-  const edge = studioMaterial({ color: new THREE.Color(template.color).lerp(new THREE.Color("#c9ae88"), .34) });
-  const edgeMaterial = [edge, edge, edge, edge, edge, edge];
-  const backBoard = new THREE.Mesh(new THREE.BoxGeometry(CARD_WIDTH, CARD_HEIGHT, CARD_DEPTH), edgeMaterial);
-  const coverBoard = new THREE.Mesh(new THREE.BoxGeometry(CARD_WIDTH, CARD_HEIGHT, CARD_DEPTH), edgeMaterial);
+  const spineEdge = studioMaterial({ color: new THREE.Color(template.color).lerp(new THREE.Color("#c9ae88"), .34) });
+  // Refined satin champagne-gold outer cardstock edges (envMap scoped strictly to metallic edge)
+  const gildedEdge = studioMaterial({
+    color: "#d9b97a",
+    roughness: .36,
+    metalness: .62,
+    clearcoat: .38,
+    clearcoatRoughness: .28,
+    envMap: metalEnv ?? null,
+    envMapIntensity: .78,
+  });
+  // BoxGeometry face order: [+x right, -x left, +y top, -y bottom, +z front, -z back]
+  const backEdgeMaterials = [gildedEdge, spineEdge, gildedEdge, gildedEdge, spineEdge, spineEdge];
+  const coverEdgeMaterials = [gildedEdge, spineEdge, gildedEdge, gildedEdge, spineEdge, spineEdge];
+  const backBoard = new THREE.Mesh(new THREE.BoxGeometry(CARD_WIDTH, CARD_HEIGHT, CARD_DEPTH), backEdgeMaterials);
+  const coverBoard = new THREE.Mesh(new THREE.BoxGeometry(CARD_WIDTH, CARD_HEIGHT, CARD_DEPTH), coverEdgeMaterials);
   coverBoard.position.x = HALF_CARD;
   root.add(backBoard);
   hinge.add(coverBoard);
 
-  const spine = new THREE.Mesh(new THREE.CylinderGeometry(.037, .037, CARD_HEIGHT, 8), edge);
+  const spine = new THREE.Mesh(new THREE.CylinderGeometry(.037, .037, CARD_HEIGHT, 24), spineEdge);
   spine.position.set(-HALF_CARD + .017, 0, COVER_CENTER / 2);
   root.add(spine);
 
+  const isDarkCover = slug === "starry-wish" || slug === "confetti-atelier";
+  const baseFoilEnv = isDarkCover ? 1.05 : .58;
+
   // Frame 0: Paint the inline 240x320 NEW illustrated cover (or cached full-res base.webp) immediately —
-  // never shows the legacy procedural cover and never shows a blank card while full-res WebPs download.
+  // matte cotton paper stays free of envMap glare so light cream covers keep 100% rich illustration contrast!
   const initialBase = hasExternalMaps ? getInitialCoverBase(slug) : artwork.base;
-  const exterior = studioMaterial({ map: imageTexture(initialBase), roughness: .81 });
-  let reliefNormal: THREE.CanvasTexture | null = hasExternalMaps ? null : heightNormal(artwork.height, .67);
+  const exterior = studioMaterial({
+    map: imageTexture(initialBase),
+    roughness: .86,
+  });
+  let reliefNormal: THREE.CanvasTexture | null = hasExternalMaps ? null : heightNormal(artwork.height, .78);
+  let reliefDispTex: THREE.CanvasTexture | null = null;
+  const reliefShadowMat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    opacity: 0,
+  });
   const relief = studioMaterial({
-    map: imageTexture(artwork.illustration), normalMap: reliefNormal, normalScale: new THREE.Vector2(.52, .52),
-    transparent: true, depthWrite: false, alphaTest: .025, clearcoat: .21, clearcoatRoughness: .57, roughness: .73,
+    map: imageTexture(artwork.illustration), normalMap: reliefNormal, normalScale: new THREE.Vector2(.64, .64),
+    transparent: true, depthWrite: false, alphaTest: .025,
+    clearcoat: .16, clearcoatRoughness: .58, roughness: .75,
   });
   const foil = studioMaterial({
-    map: imageTexture(artwork.foil), normalMap: reliefNormal, normalScale: new THREE.Vector2(.54, .54),
-    transparent: true, depthWrite: false, alphaTest: .035, clearcoat: .72, clearcoatRoughness: .2,
-    roughness: .32, metalness: .48, emissive: new THREE.Color("#8a6226"), emissiveIntensity: .08,
+    map: imageTexture(artwork.foil), normalMap: reliefNormal, normalScale: new THREE.Vector2(.68, .68),
+    transparent: true, depthWrite: false, alphaTest: .035,
+    clearcoat: .68, clearcoatRoughness: .22,
+    roughness: .30, metalness: .66,
+    envMap: metalEnv ?? null, envMapIntensity: baseFoilEnv,
+    emissive: new THREE.Color("#8a6226"), emissiveIntensity: isDarkCover ? .07 : .03,
   });
-  const isDarkCover = slug === "starry-wish" || slug === "confetti-atelier";
   const foilSheen = createFoilSheen(CARD_WIDTH, CARD_HEIGHT, foil.map!, isDarkCover);
   foilSheen.mesh.position.set(HALF_CARD, 0, CARD_DEPTH / 2 + .0145);
   const livingFX = createCoverLivingFX(slug);
-  livingFX.group.position.set(HALF_CARD, 0, CARD_DEPTH / 2 + .017);
+  livingFX.group.position.set(HALF_CARD, 0, CARD_DEPTH / 2 + .068);
+
+  // Subtle debossed vertical letterpress score-line crease 3mm from the spine
+  const scoreMat = new THREE.MeshBasicMaterial({
+    map: scoreLineTexture(),
+    transparent: true,
+    depthWrite: false,
+    opacity: isDarkCover ? .28 : .52,
+  });
+  const scoreLine = new THREE.Mesh(new THREE.PlaneGeometry(.055, CARD_HEIGHT - .04), scoreMat);
+  scoreLine.position.set(.082, 0, CARD_DEPTH / 2 + .0025);
+  scoreLine.renderOrder = 1;
 
   let active = true;
   let fullBaseApplied = !hasExternalMaps || isFullCoverBaseCached(slug);
   if (hasExternalMaps) {
     const priority = isPriority ? "high" : "low";
-    // If the inline 240x320 preview was still decoding during the very first 2ms, swap it in immediately.
     if (!fullBaseApplied) {
       void loadCoverPreview(slug).then((previewCanvas) => {
         if (!active || fullBaseApplied || !previewCanvas) return;
@@ -158,9 +288,6 @@ export function buildBook(
         onMaterialChange();
       }).catch(() => undefined);
     }
-    // Kick off base.webp AND all PBR layers in parallel (zero waterfall!):
-    // - full-res base.webp sharpens exterior the millisecond it finishes (without waiting for foil/relief)
-    // - relief, foil, and height normal layer seamlessly right behind it.
     void loadCoverBase(slug, priority).then((baseCanvas) => {
       if (!active || !baseCanvas) return;
       fullBaseApplied = true;
@@ -176,26 +303,63 @@ export function buildBook(
       foilSheen.setMap(foil.map!);
       if (replacement.height !== artwork.height) {
         reliefNormal?.dispose();
-        reliefNormal = heightNormal(replacement.height, .72);
+        reliefDispTex?.dispose();
+        reliefShadowMat.map?.dispose();
+
+        reliefNormal = heightNormal(replacement.height, .92);
+        const sculpted = buildReliefDisplacement(replacement.height, isDarkCover);
+        reliefDispTex = sculpted.displacement;
+
         relief.normalMap = foil.normalMap = reliefNormal;
+        relief.displacementMap = foil.displacementMap = reliefDispTex;
+        relief.displacementScale = RELIEF_DISP_SCALE;
+        relief.displacementBias = 0;
+        foil.displacementScale = RELIEF_DISP_SCALE;
+        foil.displacementBias = .0035;
+        foilSheen.setHeightMap(reliefDispTex, RELIEF_DISP_SCALE);
+
+        reliefShadowMat.map = sculpted.aoShadow;
+        reliefShadowMat.opacity = 1;
+        reliefShadowMat.needsUpdate = true;
         relief.needsUpdate = foil.needsUpdate = true;
       }
       onMaterialChange();
     }).catch(() => undefined);
   }
   const panel = cardPlane(exterior, HALF_CARD, CARD_DEPTH / 2 + .001);
-  const illustration = cardPlane(relief, HALF_CARD, CARD_DEPTH / 2 + .008);
-  const gilding = cardPlane(foil, HALF_CARD, CARD_DEPTH / 2 + .012);
+  const reliefShadow = cardPlane(reliefShadowMat, HALF_CARD, CARD_DEPTH / 2 + .0035);
+  const illustration = cardPlane(relief, HALF_CARD, CARD_DEPTH / 2 + .006, false, 64, 84);
+  const gilding = cardPlane(foil, HALF_CARD, CARD_DEPTH / 2 + .010, false, 64, 84);
+  reliefShadow.renderOrder = 1;
   illustration.renderOrder = 2;
   gilding.renderOrder = 3;
-  hinge.add(panel, illustration, gilding, foilSheen.mesh, livingFX.group);
+  hinge.add(panel, scoreLine, reliefShadow, illustration, gilding, foilSheen.mesh, livingFX.group);
   const backing = studioMaterial({ color: template.color, roughness: .8 });
   root.add(cardPlane(backing, 0, -CARD_DEPTH / 2 - .001, true));
 
   const themedDraft = { ...draft, template: slug };
-  const leftMaterial = studioMaterial({ map: imageTexture(insideArt(themedDraft, "left", false, false)) });
-  const rightMaterial = studioMaterial({ map: imageTexture(insideArt(themedDraft, "right", false)) });
-  const baseEmblem = insideEmblemArt(themedDraft);
+  let currentSpotDim = 1;
+  let currentPaper: PaperId = themedDraft.paper;
+  const basePaperTint = new THREE.Color("#ffffff");
+  const kraftPaperTint = new THREE.Color("#f3dfc6");
+  const recededTint = new THREE.Color("#d9cfc8");
+
+  function syncExteriorTint() {
+    exterior.color.copy(currentPaper === "kraft" ? kraftPaperTint : basePaperTint);
+    if (currentSpotDim < .999) {
+      exterior.color.lerp(recededTint, (1 - currentSpotDim) * .55);
+    }
+    foil.envMapIntensity = baseFoilEnv * currentSpotDim;
+  }
+
+  function setSpotlight(dim: number) {
+    if (Math.abs(dim - currentSpotDim) < .005) return;
+    currentSpotDim = dim;
+    syncExteriorTint();
+  }
+  const leftMaterial = studioMaterial({ map: imageTexture(insideArt({ ...draft, template: slug }, "left", false, false)) });
+  const rightMaterial = studioMaterial({ map: imageTexture(insideArt({ ...draft, template: slug }, "right", false)) });
+  const baseEmblem = insideEmblemArt({ ...draft, template: slug });
   const emblemMaterial = studioMaterial({
     map: imageTexture(baseEmblem), normalMap: heightNormal(baseEmblem, .7, 3), normalScale: new THREE.Vector2(.33, .33),
     transparent: true, alphaTest: .025, depthWrite: false, roughness: .71, clearcoat: .19,
@@ -326,7 +490,8 @@ export function buildBook(
         material.clearcoat = paper === "pearl" ? .31 : .02;
         material.needsUpdate = true;
       }
-      exterior.color.set(paper === "kraft" ? "#f3dfc6" : "#ffffff");
+      currentPaper = paper;
+      syncExteriorTint();
       backing.color.set(template.color).multiply(new THREE.Color(paper === "kraft" ? "#ecd6b6" : "#ffffff"));
     }
     const nextLeftKey = JSON.stringify([latestDraft.paper, latestDraft.birthday, latestDraft.motto ?? ""]);
@@ -354,6 +519,15 @@ export function buildBook(
   }
 
   function animate(elapsed: number, yaw: number, pitch: number, openFraction: number, reduced: boolean, draggingStickerId?: string | null) {
+    const disp = reliefDispTex ? RELIEF_DISP_SCALE * Math.max(0, 1 - openFraction * 2.2) : 0;
+    if (relief.displacementScale !== disp) {
+      relief.displacementScale = disp;
+      foil.displacementScale = disp;
+      foilSheen.setHeightMap(reliefDispTex, disp);
+    }
+    if (reliefShadowMat.map) {
+      reliefShadowMat.opacity = Math.max(0, 1 - openFraction * 2.8);
+    }
     foilSheen.update(elapsed, yaw, pitch, openFraction, reduced);
     livingFX.update(elapsed, openFraction, reduced);
     if (stickers.size) {
@@ -381,8 +555,8 @@ export function buildBook(
     }
   }
 
-  update(themedDraft);
-  return { slug, root, hinge, stickerGroup, leftInner, rightInner, targets: [panel, leftInner, rightInner, backBoard], update, refreshText, animate, deactivate: () => { active = false; } };
+  update({ ...draft, template: slug });
+  return { slug, root, hinge, stickerGroup, leftInner, rightInner, targets: [panel, leftInner, rightInner, backBoard], update, refreshText, animate, setSpotlight, deactivate: () => { active = false; } };
 }
 
 function selectionTexture() {
@@ -544,7 +718,7 @@ function flapGeometry(width: number, height: number) {
   return matchingUVs(geometry, width, height * 1.4, height / 2);
 }
 
-export function buildEnvelope(paper: ScenePaperMaps) {
+export function buildEnvelope(paper: ScenePaperMaps, metalEnv?: THREE.Texture) {
   const root = new THREE.Group();
   const halfW = ENVELOPE_WIDTH / 2;
   const halfH = ENVELOPE_HEIGHT / 2;
@@ -601,8 +775,8 @@ export function buildEnvelope(paper: ScenePaperMaps) {
   const waxSpot = new THREE.Group();
   waxSpot.position.set(0, -flapHeight + .01, .035);
   flap.add(waxSpot);
-  const waxMaterial = studioMaterial({ color: "#9f354d", roughness: .25, clearcoat: .86, clearcoatRoughness: .15, metalness: .09 });
-  const stampMaterial = studioMaterial({ color: "#c2677e", emissive: "#5e1629", emissiveIntensity: .08, roughness: .38, clearcoat: .60 });
+  const waxMaterial = studioMaterial({ color: "#9f354d", roughness: .25, clearcoat: .86, clearcoatRoughness: .15, metalness: .09, envMap: metalEnv ?? null, envMapIntensity: .45 });
+  const stampMaterial = studioMaterial({ color: "#c2677e", emissive: "#5e1629", emissiveIntensity: .08, roughness: .38, clearcoat: .60, envMap: metalEnv ?? null, envMapIntensity: .38 });
   const crackedWax = waxMaterial.clone();
   const crackedStamp = stampMaterial.clone();
   crackedWax.transparent = crackedStamp.transparent = true;
@@ -689,6 +863,11 @@ export function disposeScene(root: THREE.Object3D, paper: ScenePaperMaps) {
       resources.add(material);
       for (const value of Object.values(material)) {
         if (value instanceof THREE.Texture) resources.add(value);
+      }
+      if (material instanceof THREE.ShaderMaterial) {
+        for (const uniform of Object.values(material.uniforms)) {
+          if (uniform?.value instanceof THREE.Texture) resources.add(uniform.value);
+        }
       }
     }
   });

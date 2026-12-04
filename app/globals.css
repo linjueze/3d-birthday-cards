@@ -178,8 +178,8 @@ button:disabled { cursor: default; }
 .gallery-caption-copy { min-width: 146px; text-align: center; }
 .gallery-caption-copy.swap-next { animation: caption-next .28s var(--ease-out-expo) both; }
 .gallery-caption-copy.swap-prev { animation: caption-prev .28s var(--ease-out-expo) both; }
-@keyframes caption-next { from { opacity: 0; transform: translateX(9px); } to { opacity: 1; transform: translateX(0); } }
-@keyframes caption-prev { from { opacity: 0; transform: translateX(-9px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes caption-next { from { opacity: .38; transform: translateX(7px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes caption-prev { from { opacity: .38; transform: translateX(-7px); } to { opacity: 1; transform: translateX(0); } }
 .gallery-caption-title { display: inline-flex; align-items: baseline; justify-content: center; gap: 7px; }
 .gallery-caption strong { display: block; font-family: var(--serif); font-size: 17px; font-weight: 500; line-height: 1.3; letter-spacing: .045em; }
 .gallery-counter { font-family: var(--ui); font-size: 10.5px; font-weight: 600; letter-spacing: .06em; color: #9c867e; font-variant-numeric: tabular-nums; }
