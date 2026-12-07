@@ -22,15 +22,16 @@ export interface CoverMaterialManifest {
 }
 
 const COVER_BASE_VERSION = "2";
+const COVER_LAYER_VERSION = "3";
 
 function coverMaps(slug: TemplateSlug): Partial<Record<keyof CoverArt, string>> {
   const root = withBasePath(`/assets/cards/${slug}`);
   const base = `${root}/base.webp?v=${COVER_BASE_VERSION}`;
   return {
     base,
-    illustration: `${root}/relief.webp`,
+    illustration: `${root}/relief.webp?v=${COVER_LAYER_VERSION}`,
     foil: `${root}/foil.webp`,
-    height: `${root}/height.webp`,
+    height: `${root}/height.webp?v=${COVER_LAYER_VERSION}`,
     composite: base,
   };
 }

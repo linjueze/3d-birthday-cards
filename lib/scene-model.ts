@@ -84,7 +84,7 @@ function heightNormal(source: HTMLCanvasElement, strength: number, channel = 0) 
  * Generates a silky-smooth grayscale displacement texture + subtle drop-shadow AO map
  * from height.webp so subdivided cover relief curves smoothly in 3D with zero stair-stepping.
  */
-function buildReliefDisplacement(source: HTMLCanvasElement, darkTheme: boolean) {
+function buildReliefDisplacement(source: HTMLCanvasElement, slug: TemplateSlug) {
   const w = 256;
   const h = 342;
   const dispCanvas = document.createElement("canvas");
@@ -127,12 +127,13 @@ function buildReliefDisplacement(source: HTMLCanvasElement, darkTheme: boolean) 
   aCtx.filter = "none";
   const img = aCtx.getImageData(0, 0, w, h);
   const d = img.data;
-  const sr = darkTheme ? 6 : 54;
-  const sg = darkTheme ? 8 : 34;
-  const sb = darkTheme ? 18 : 26;
+  const sr = slug === "starry-wish" ? 12 : slug === "confetti-atelier" ? 56 : 54;
+  const sg = slug === "starry-wish" ? 22 : slug === "confetti-atelier" ? 18 : 34;
+  const sb = slug === "starry-wish" ? 46 : slug === "confetti-atelier" ? 28 : 26;
+  const maxAo = slug === "starry-wish" ? 0.24 : slug === "confetti-atelier" ? 0.20 : 0.20;
   for (let i = 0; i < d.length; i += 4) {
     const lum = d[i] / 255;
-    const alpha = Math.pow(Math.max(0, lum - 0.14) / 0.86, 1.35) * (darkTheme ? 0.44 : 0.24);
+    const alpha = Math.pow(Math.max(0, lum - 0.22) / 0.78, 1.45) * maxAo;
     d[i] = sr;
     d[i + 1] = sg;
     d[i + 2] = sb;
@@ -307,7 +308,7 @@ export function buildBook(
         reliefShadowMat.map?.dispose();
 
         reliefNormal = heightNormal(replacement.height, .92);
-        const sculpted = buildReliefDisplacement(replacement.height, isDarkCover);
+        const sculpted = buildReliefDisplacement(replacement.height, slug);
         reliefDispTex = sculpted.displacement;
 
         relief.normalMap = foil.normalMap = reliefNormal;
