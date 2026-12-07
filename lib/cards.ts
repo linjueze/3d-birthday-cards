@@ -195,8 +195,8 @@ export const STUDIO_INSPIRATIONS: readonly StudioInspiration[] = [
     motto: "愿这一岁的每一天都甜丝丝的",
     message: "生日快乐！愿你新的一岁被温柔与惊喜环绕，永远闪闪发光。",
     stickers: [
-      { type: "cake", x: .24, y: .78, scale: .92, rotation: -7 },
-      { type: "star", x: .79, y: .27, scale: .78, rotation: 10 },
+      { type: "cake", x: .22, y: .80, scale: .9, rotation: -7 },
+      { type: "star", x: .84, y: .20, scale: .76, rotation: 10 },
     ],
   },
   {
@@ -209,8 +209,8 @@ export const STUDIO_INSPIRATIONS: readonly StudioInspiration[] = [
     motto: "All your wishes, safely kept",
     message: "谢谢你出现在我的世界里，愿这一岁所有的星光和偏爱都奔向你。",
     stickers: [
-      { type: "bottle", x: .23, y: .77, scale: .9, rotation: -6 },
-      { type: "crown", x: .77, y: .26, scale: .82, rotation: 9 },
+      { type: "bottle", x: .22, y: .80, scale: .88, rotation: -6 },
+      { type: "crown", x: .84, y: .20, scale: .78, rotation: 9 },
     ],
   },
   {
@@ -223,8 +223,8 @@ export const STUDIO_INSPIRATIONS: readonly StudioInspiration[] = [
     motto: "愿你如花般自由盛放",
     message: "又长大一岁啦，希望你永远保留这份可爱与赤诚，平安喜乐，万事顺遂。",
     stickers: [
-      { type: "bouquet", x: .24, y: .77, scale: .95, rotation: -8 },
-      { type: "bow", x: .78, y: .28, scale: .8, rotation: 8 },
+      { type: "bouquet", x: .22, y: .80, scale: .92, rotation: -8 },
+      { type: "bow", x: .84, y: .20, scale: .78, rotation: 8 },
     ],
   },
   {
@@ -237,8 +237,8 @@ export const STUDIO_INSPIRATIONS: readonly StudioInspiration[] = [
     motto: "Cheers to another wonderful year",
     message: "Happy Birthday! 愿你眼中有光，心中有爱，步履所至皆是风景。",
     stickers: [
-      { type: "champagne", x: .24, y: .77, scale: .92, rotation: -6 },
-      { type: "balloon", x: .79, y: .28, scale: .88, rotation: 7 },
+      { type: "champagne", x: .22, y: .80, scale: .9, rotation: -6 },
+      { type: "balloon", x: .84, y: .20, scale: .84, rotation: 7 },
     ],
   },
   {
@@ -251,8 +251,8 @@ export const STUDIO_INSPIRATIONS: readonly StudioInspiration[] = [
     motto: "愿春风与花瓣把偏爱送到你身旁",
     message: "生日快乐！愿你新的一岁如春樱般温柔明媚，所遇皆欢喜。",
     stickers: [
-      { type: "bow", x: .24, y: .78, scale: .88, rotation: -8 },
-      { type: "bouquet", x: .78, y: .28, scale: .84, rotation: 9 },
+      { type: "bow", x: .22, y: .80, scale: .86, rotation: -8 },
+      { type: "bouquet", x: .84, y: .20, scale: .8, rotation: 9 },
     ],
   },
   {
@@ -265,8 +265,8 @@ export const STUDIO_INSPIRATIONS: readonly StudioInspiration[] = [
     motto: "Warm hugs & sweetest wishes",
     message: "又长大一岁啦！愿你永远被软乎乎的拥抱和甜滋滋的小确幸包围。",
     stickers: [
-      { type: "hat", x: .24, y: .77, scale: .9, rotation: -6 },
-      { type: "cake", x: .78, y: .28, scale: .85, rotation: 8 },
+      { type: "hat", x: .22, y: .80, scale: .88, rotation: -6 },
+      { type: "cake", x: .84, y: .20, scale: .82, rotation: 8 },
     ],
   },
   {
@@ -279,8 +279,8 @@ export const STUDIO_INSPIRATIONS: readonly StudioInspiration[] = [
     motto: "A warm cup for your new year",
     message: "愿新的一岁不慌不忙，有好茶、有甜点，也有一直陪在身旁的人。",
     stickers: [
-      { type: "gift", x: .24, y: .78, scale: .88, rotation: -7 },
-      { type: "star", x: .79, y: .26, scale: .78, rotation: 11 },
+      { type: "gift", x: .22, y: .80, scale: .86, rotation: -7 },
+      { type: "star", x: .84, y: .20, scale: .76, rotation: 11 },
     ],
   },
 ];
