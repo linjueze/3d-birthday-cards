@@ -147,12 +147,12 @@ function buildReliefDisplacement(source: HTMLCanvasElement, illustration: HTMLCa
       const i = (row * w + col) * 4;
       const lum = d[i] / 255;
       const floor = isSculptedTrio ? 0.20 : 0.22;
-      // Keep teddy's floating helium heart balloon clean & airy with zero dark shadow blob behind it!
+      // Keep teddy's floating helium heart balloon 100% spotless with ZERO dark shadow behind it!
       let balloonAtten = 1;
       if (slug === "teddy-birthday") {
-        const bx = smooth(0.54, 0.62, u);
-        const by = 1 - smooth(0.45, 0.56, v);
-        balloonAtten = 1 - bx * by * 0.92;
+        const bx = smooth(0.48, 0.56, u);
+        const by = 1 - smooth(0.46, 0.56, v);
+        balloonAtten = 1 - bx * by;
       }
       const alpha = Math.pow(Math.max(0, lum - floor) / (1 - floor), 1.4) * maxAo * balloonAtten;
       d[i] = sr;

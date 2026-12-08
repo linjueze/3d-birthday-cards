@@ -594,63 +594,44 @@ export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
     }
   } else if (slug === "teddy-birthday") {
     const flameTex = flameSprite();
-    const glowTex = glowSprite();
     const starTex = starSprite();
 
-    // Tight, delicate strawberry-cupcake candle flame — stays strictly at the wick tip so it NEVER stains teddy's face!
+    // Crisp, tiny strawberry-cupcake candle flame ONLY at the wick tip — zero wash/stain on teddy's cheek!
     const wickX = .162;
     const wickY = .017;
-    const haloMat = new THREE.MeshBasicMaterial({
-      map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .22,
-    });
-    const halo = new THREE.Mesh(new THREE.PlaneGeometry(.22, .22), haloMat);
-    halo.position.set(wickX, wickY + .052, .034);
-    halo.renderOrder = 5;
-
     const flameMat = new THREE.MeshBasicMaterial({
-      map: flameTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .72,
+      map: flameTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .66,
     });
-    const flame = new THREE.Mesh(new THREE.PlaneGeometry(.105, .17), flameMat);
-    flame.position.set(wickX, wickY + .046, .048);
+    const flame = new THREE.Mesh(new THREE.PlaneGeometry(.085, .145), flameMat);
+    flame.position.set(wickX, wickY + .048, .045);
     flame.renderOrder = 6;
-    group.add(halo, flame);
+    group.add(flame);
 
     updaters.push((t, vis, reduced) => {
       const flick = reduced ? 0 : Math.sin(t * 7.4) * .5 + Math.sin(t * 13.1 + 1.4) * .3 + Math.cos(t * 4.5) * .2;
-      const sway = reduced ? 0 : Math.sin(t * 3.8) * .05;
-      flame.scale.set(1 - flick * .05, 1 + flick * .10, 1);
+      const sway = reduced ? 0 : Math.sin(t * 3.8) * .045;
+      flame.scale.set(1 - flick * .05, 1 + flick * .09, 1);
       flame.rotation.z = sway;
-      flameMat.opacity = (.68 + flick * .12) * vis;
-      halo.scale.setScalar(1 + flick * .07);
-      haloMat.opacity = (.19 + flick * .06) * vis;
+      flameMat.opacity = (.60 + flick * .12) * vis;
     });
 
-    // Crisp subtle champagne-gold glint on the upper lobe of the inflated heart balloon (no washed-out haze)
-    const balloonGlowMat = new THREE.MeshBasicMaterial({
-      map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .20,
-    });
-    const balloonGlow = new THREE.Mesh(new THREE.PlaneGeometry(.30, .30), balloonGlowMat);
-    balloonGlow.position.set(.61, .71, .052);
-    balloonGlow.renderOrder = 5;
-
+    // Delicate warm star glint on the upper-left highlight of the golden heart balloon
     const balloonGlintMat = new THREE.MeshBasicMaterial({
-      map: starTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .62,
+      map: starTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .52,
     });
-    const balloonGlint = new THREE.Mesh(new THREE.PlaneGeometry(.16, .16), balloonGlintMat);
-    balloonGlint.position.set(.56, .76, .072);
+    const balloonGlint = new THREE.Mesh(new THREE.PlaneGeometry(.15, .15), balloonGlintMat);
+    balloonGlint.position.set(.56, .76, .062);
     balloonGlint.renderOrder = 6;
-    group.add(balloonGlow, balloonGlint);
+    group.add(balloonGlint);
 
     updaters.push((t, vis, reduced) => {
-      const floatY = reduced ? 0 : Math.sin(t * 1.6) * .026;
-      const floatX = reduced ? 0 : Math.cos(t * 1.2) * .016;
-      balloonGlow.position.set(.61 + floatX, .71 + floatY, .052);
-      balloonGlint.position.set(.56 + floatX * .7, .76 + floatY, .072);
-      const pulse = reduced ? .20 : .14 + .16 * (.5 + .5 * Math.sin(t * 2.3));
-      balloonGlowMat.opacity = pulse * vis;
-      balloonGlintMat.opacity = (.30 + pulse * 1.1) * vis;
-      balloonGlint.scale.setScalar(.76 + pulse * .85);
-      balloonGlint.rotation.z = reduced ? 0 : t * .28;
+      const floatY = reduced ? 0 : Math.sin(t * 1.6) * .022;
+      const floatX = reduced ? 0 : Math.cos(t * 1.2) * .014;
+      balloonGlint.position.set(.56 + floatX * .7, .76 + floatY, .062);
+      const pulse = reduced ? .35 : .28 + .32 * (.5 + .5 * Math.sin(t * 2.3));
+      balloonGlintMat.opacity = pulse * vis;
+      balloonGlint.scale.setScalar(.78 + pulse * .45);
+      balloonGlint.rotation.z = reduced ? 0 : t * .25;
     });
 
     // 10 multi-Z warm golden wish embers & buoyant party sparkles drifting in 3D space in front of teddy & cupcake
