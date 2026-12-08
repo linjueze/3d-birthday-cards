@@ -21,7 +21,7 @@ export interface CoverMaterialManifest {
   maps?: Partial<Record<keyof CoverArt, string>>;
 }
 
-const COVER_BASE_VERSION = "2";
+const COVER_BASE_VERSION = "3";
 const COVER_LAYER_VERSION = "3";
 
 function coverMaps(slug: TemplateSlug): Partial<Record<keyof CoverArt, string>> {

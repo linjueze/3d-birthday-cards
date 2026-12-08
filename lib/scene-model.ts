@@ -84,7 +84,7 @@ function heightNormal(source: HTMLCanvasElement, strength: number, channel = 0) 
  * Generates a silky-smooth grayscale displacement texture + subtle drop-shadow AO map
  * from height.webp so subdivided cover relief curves smoothly in 3D with zero stair-stepping.
  */
-function buildReliefDisplacement(source: HTMLCanvasElement, slug: TemplateSlug) {
+function buildReliefDisplacement(source: HTMLCanvasElement, illustration: HTMLCanvasElement, slug: TemplateSlug) {
   const w = 256;
   const h = 342;
   const dispCanvas = document.createElement("canvas");
@@ -95,8 +95,17 @@ function buildReliefDisplacement(source: HTMLCanvasElement, slug: TemplateSlug) 
   dCtx.drawImage(source, 0, 0, w, h);
   dCtx.filter = "none";
 
-  // Feather vertex displacement strictly to the central hero illustration window (u: 0.14..0.86, v: 0.34..0.83)
-  // so outer filigree borders, "Happy Birthday" display titles, and micro-motto text stay razor-aligned on tilt!
+  // Mask displacement & AO shadow strictly to the actual foreground illustration alpha (relief.webp)
+  // so outer mat-board frames, arch walls, and borders can NEVER produce stray vertical shadow bars!
+  const maskCanvas = document.createElement("canvas");
+  maskCanvas.width = w;
+  maskCanvas.height = h;
+  const mCtx = maskCanvas.getContext("2d")!;
+  mCtx.filter = "blur(2px)";
+  mCtx.drawImage(illustration, 0, 0, w, h);
+  mCtx.filter = "none";
+  const maskData = mCtx.getImageData(0, 0, w, h).data;
+
   const smooth = (e0: number, e1: number, x: number) => {
     const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
     return t * t * (3 - 2 * t);
@@ -105,12 +114,11 @@ function buildReliefDisplacement(source: HTMLCanvasElement, slug: TemplateSlug) 
   const dd = dispImg.data;
   for (let row = 0; row < h; row++) {
     const v = row / h;
-    const maskY = smooth(0.32, 0.40, v) * (1 - smooth(0.79, 0.85, v));
+    const maskY = smooth(0.28, 0.35, v) * (1 - smooth(0.84, 0.90, v));
     for (let col = 0; col < w; col++) {
-      const u = col / w;
-      const maskX = smooth(0.13, 0.21, u) * (1 - smooth(0.79, 0.87, u));
-      const m = maskX * maskY;
       const idx = (row * w + col) * 4;
+      const alphaMask = Math.min(1, (maskData[idx + 3] / 255) * 1.45);
+      const m = alphaMask * maskY;
       const val = Math.round(dd[idx] * m);
       dd[idx] = dd[idx + 1] = dd[idx + 2] = val;
       dd[idx + 3] = 255;
@@ -308,7 +316,7 @@ export function buildBook(
         reliefShadowMat.map?.dispose();
 
         reliefNormal = heightNormal(replacement.height, .92);
-        const sculpted = buildReliefDisplacement(replacement.height, slug);
+        const sculpted = buildReliefDisplacement(replacement.height, replacement.illustration, slug);
         reliefDispTex = sculpted.displacement;
 
         relief.normalMap = foil.normalMap = reliefNormal;

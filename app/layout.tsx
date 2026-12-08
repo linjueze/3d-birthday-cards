@@ -37,7 +37,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="zh-CN">
       <head>
-        <link rel="preload" as="image" href={withBasePath("/assets/cards/candlelight-cake/base.webp?v=2")} fetchPriority="high" />
+        <link rel="preload" as="image" href={withBasePath("/assets/cards/candlelight-cake/base.webp?v=3")} fetchPriority="high" />
       </head>
       <body>{children}</body>
     </html>
