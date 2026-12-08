@@ -21,8 +21,8 @@ export interface CoverMaterialManifest {
   maps?: Partial<Record<keyof CoverArt, string>>;
 }
 
-const COVER_BASE_VERSION = "3";
-const COVER_LAYER_VERSION = "3";
+const COVER_BASE_VERSION = "4";
+const COVER_LAYER_VERSION = "4";
 
 function coverMaps(slug: TemplateSlug): Partial<Record<keyof CoverArt, string>> {
   const root = withBasePath(`/assets/cards/${slug}`);
@@ -30,7 +30,7 @@ function coverMaps(slug: TemplateSlug): Partial<Record<keyof CoverArt, string>> 
   return {
     base,
     illustration: `${root}/relief.webp?v=${COVER_LAYER_VERSION}`,
-    foil: `${root}/foil.webp`,
+    foil: `${root}/foil.webp?v=${COVER_LAYER_VERSION}`,
     height: `${root}/height.webp?v=${COVER_LAYER_VERSION}`,
     composite: base,
   };

@@ -497,82 +497,99 @@ export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
     const glowTex = glowSprite();
     const starTex = starSprite();
 
-    // 7 delicate sakura petals drifting lazily diagonally across the blush-pink arch
-    for (let i = 0; i < 7; i++) {
+    // 11 multi-Z 3D tumbling sakura petals drifting across foreground parallax planes (z: 0.028..0.165)
+    for (let i = 0; i < 11; i++) {
       const mat = new THREE.MeshBasicMaterial({
-        map: petalTex, transparent: true, depthWrite: false, opacity: 0,
+        map: petalTex, transparent: true, depthWrite: false, opacity: 0, side: THREE.DoubleSide,
       });
-      const size = .14 + (i % 3) * .032;
+      const size = .13 + (i % 4) * .034;
       const petal = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
       petal.renderOrder = 6;
       group.add(petal);
-      const startX = -.78 + (i / 6) * 1.32;
-      const speed = .068 + (i % 3) * .017;
-      const offset = i * .16;
-      const petalZ = .038 + (i % 3) * .034;
+      const startX = -.86 + (i / 10) * 1.48;
+      const speed = .058 + (i % 4) * .016;
+      const offset = i * .13;
+      const petalZ = .028 + (i % 4) * .042;
       updaters.push((t, vis, reduced) => {
         if (reduced) { mat.opacity = 0; return; }
         const p = (t * speed + offset) % 1;
-        const x = startX + p * .46 + Math.sin(p * Math.PI * 2.3 + i) * .13;
-        const y = .96 - p * 1.92;
-        petal.position.set(x, y, petalZ + Math.sin(p * Math.PI) * .025);
-        petal.rotation.z = t * (.42 + (i % 3) * .16) + i * .9;
-        petal.rotation.x = Math.sin(t * 1.5 + i) * .55;
+        const x = startX + p * .52 + Math.sin(p * Math.PI * 2.4 + i) * .15;
+        const y = 1.02 - p * 2.04;
+        petal.position.set(x, y, petalZ + Math.sin(p * Math.PI) * .035);
+        petal.rotation.z = t * (.42 + (i % 3) * .18) + i * .9;
+        petal.rotation.x = Math.sin(t * 1.65 + i) * .72;
+        petal.rotation.y = Math.cos(t * 1.25 + i * 1.3) * .62;
         const fade = Math.sin(p * Math.PI);
-        mat.opacity = Math.min(1, fade * 1.35) * .86 * vis;
+        mat.opacity = Math.min(1, fade * 1.4) * .88 * vis;
       });
     }
 
-    // Gentle golden wing-shimmer halos pulsing softly on the two embossed gold butterflies
+    // Elevated 3D wing-shimmer halos & crisp star glints hovering over the two embossed gold butterflies
     const butterflies = [
-      { x: .156, y: .458, size: .36, phase: .2 },
-      { x: .655, y: .707, size: .30, phase: 2.1 },
+      { x: .156, y: .458, z: .048, size: .42, phase: .2 },
+      { x: .655, y: .707, z: .064, size: .38, phase: 2.1 },
     ];
     for (const b of butterflies) {
       const haloMat = new THREE.MeshBasicMaterial({
-        map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .35,
+        map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .38,
       });
       const halo = new THREE.Mesh(new THREE.PlaneGeometry(b.size, b.size), haloMat);
-      halo.position.set(b.x, b.y, .004);
+      halo.position.set(b.x, b.y, b.z - .008);
       halo.renderOrder = 5;
 
       const glintMat = new THREE.MeshBasicMaterial({
-        map: starTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .55,
+        map: starTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .62,
       });
-      const glint = new THREE.Mesh(new THREE.PlaneGeometry(.13, .13), glintMat);
-      glint.position.set(b.x, b.y, .006);
+      const glint = new THREE.Mesh(new THREE.PlaneGeometry(.17, .17), glintMat);
+      glint.position.set(b.x, b.y, b.z);
       glint.renderOrder = 6;
       group.add(halo, glint);
 
       updaters.push((t, vis, reduced) => {
-        const flutter = reduced ? .5 : .35 + .65 * (.5 + .5 * Math.sin(t * 3.1 + b.phase));
-        const bob = reduced ? 0 : Math.sin(t * 1.8 + b.phase) * .02;
+        const flutter = reduced ? .5 : .32 + .68 * (.5 + .5 * Math.sin(t * 3.4 + b.phase));
+        const bob = reduced ? 0 : Math.sin(t * 1.9 + b.phase) * .026;
         halo.position.y = b.y + bob;
         glint.position.y = b.y + bob;
-        haloMat.opacity = (.22 + flutter * .28) * vis;
-        glintMat.opacity = (.3 + flutter * .48) * vis;
-        glint.scale.setScalar(.72 + flutter * .38);
+        glint.rotation.z = reduced ? 0 : Math.sin(t * 1.4 + b.phase) * .25;
+        haloMat.opacity = (.24 + flutter * .32) * vis;
+        glintMat.opacity = (.34 + flutter * .54) * vis;
+        glint.scale.setScalar(.74 + flutter * .42);
       });
     }
 
-    // 6 soft rising stardust motes floating near the ribbon-tied love letter
-    for (let i = 0; i < 6; i++) {
+    // Glossy 3D ruby-heart wax seal breathing specular highlight at envelope center
+    const sealGlintMat = new THREE.MeshBasicMaterial({
+      map: starTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .48,
+    });
+    const sealGlint = new THREE.Mesh(new THREE.PlaneGeometry(.15, .15), sealGlintMat);
+    sealGlint.position.set(-.025, -.385, .042);
+    sealGlint.renderOrder = 6;
+    group.add(sealGlint);
+    updaters.push((t, vis, reduced) => {
+      const pulse = reduced ? .45 : .32 + .42 * (.5 + .5 * Math.sin(t * 2.4));
+      sealGlintMat.opacity = pulse * vis;
+      sealGlint.scale.setScalar(.78 + pulse * .34);
+    });
+
+    // 9 multi-Z rising golden stardust motes floating near the ribbon-tied love letter
+    for (let i = 0; i < 9; i++) {
       const mat = new THREE.MeshBasicMaterial({
         map: starTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0,
       });
-      const size = .052 + (i % 3) * .018;
+      const size = .052 + (i % 3) * .022;
       const mote = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
       mote.renderOrder = 6;
       group.add(mote);
-      const baseX = -.54 + (i / 5) * 1.08;
-      const speed = .11 + (i % 3) * .025;
-      const offset = i * .29;
+      const baseX = -.64 + (i / 8) * 1.28;
+      const speed = .095 + (i % 3) * .024;
+      const offset = i * .23;
+      const moteZ = .024 + (i % 3) * .038;
       updaters.push((t, vis, reduced) => {
         if (reduced) { mat.opacity = 0; return; }
         const p = (t * speed + offset) % 1;
-        mote.position.set(baseX + Math.sin(p * Math.PI * 2 + i) * .08, -.68 + p * 1.24, .005);
+        mote.position.set(baseX + Math.sin(p * Math.PI * 2 + i) * .09, -.74 + p * 1.38, moteZ);
         const fade = Math.sin(p * Math.PI);
-        mat.opacity = fade * (.55 + .35 * Math.sin(t * 5.2 + i * 2.1)) * .62 * vis;
+        mat.opacity = fade * (.58 + .35 * Math.sin(t * 5.2 + i * 2.1)) * .70 * vis;
       });
     }
   } else if (slug === "teddy-birthday") {
@@ -580,145 +597,187 @@ export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
     const glowTex = glowSprite();
     const starTex = starSprite();
 
-    // Calibrated exact strawberry-cupcake candle wick on teddy-birthday/base.webp
+    // Tight, delicate strawberry-cupcake candle flame — stays strictly at the wick tip so it NEVER stains teddy's face!
     const wickX = .162;
     const wickY = .017;
     const haloMat = new THREE.MeshBasicMaterial({
-      map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .48,
+      map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .22,
     });
-    const halo = new THREE.Mesh(new THREE.PlaneGeometry(.46, .46), haloMat);
-    halo.position.set(wickX, wickY + .02, .003);
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(.22, .22), haloMat);
+    halo.position.set(wickX, wickY + .052, .034);
     halo.renderOrder = 5;
 
     const flameMat = new THREE.MeshBasicMaterial({
-      map: flameTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .78,
+      map: flameTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .72,
     });
-    const flame = new THREE.Mesh(new THREE.PlaneGeometry(.14, .21), flameMat);
-    flame.position.set(wickX, wickY + .035, .006);
+    const flame = new THREE.Mesh(new THREE.PlaneGeometry(.105, .17), flameMat);
+    flame.position.set(wickX, wickY + .046, .048);
     flame.renderOrder = 6;
     group.add(halo, flame);
 
     updaters.push((t, vis, reduced) => {
       const flick = reduced ? 0 : Math.sin(t * 7.4) * .5 + Math.sin(t * 13.1 + 1.4) * .3 + Math.cos(t * 4.5) * .2;
-      const sway = reduced ? 0 : Math.sin(t * 3.8) * .055;
-      flame.scale.set(1 - flick * .06, 1 + flick * .12, 1);
+      const sway = reduced ? 0 : Math.sin(t * 3.8) * .05;
+      flame.scale.set(1 - flick * .05, 1 + flick * .10, 1);
       flame.rotation.z = sway;
-      flameMat.opacity = (.74 + flick * .14) * vis;
-      halo.scale.setScalar(1 + flick * .09);
-      haloMat.opacity = (.42 + flick * .1) * vis;
+      flameMat.opacity = (.68 + flick * .12) * vis;
+      halo.scale.setScalar(1 + flick * .07);
+      haloMat.opacity = (.19 + flick * .06) * vis;
     });
 
-    // Subtle buoyant golden sheen breathing over the champagne-gold heart balloon
+    // Crisp subtle champagne-gold glint on the upper lobe of the inflated heart balloon (no washed-out haze)
     const balloonGlowMat = new THREE.MeshBasicMaterial({
-      map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .32,
+      map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .20,
     });
-    const balloonGlow = new THREE.Mesh(new THREE.PlaneGeometry(.52, .52), balloonGlowMat);
-    balloonGlow.position.set(.655, .666, .004);
+    const balloonGlow = new THREE.Mesh(new THREE.PlaneGeometry(.30, .30), balloonGlowMat);
+    balloonGlow.position.set(.61, .71, .052);
     balloonGlow.renderOrder = 5;
-    group.add(balloonGlow);
+
+    const balloonGlintMat = new THREE.MeshBasicMaterial({
+      map: starTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .62,
+    });
+    const balloonGlint = new THREE.Mesh(new THREE.PlaneGeometry(.16, .16), balloonGlintMat);
+    balloonGlint.position.set(.56, .76, .072);
+    balloonGlint.renderOrder = 6;
+    group.add(balloonGlow, balloonGlint);
+
     updaters.push((t, vis, reduced) => {
-      const floatY = reduced ? 0 : Math.sin(t * 1.6) * .035;
-      balloonGlow.position.y = .666 + floatY;
-      const pulse = reduced ? .28 : .2 + .22 * (.5 + .5 * Math.sin(t * 2.1));
+      const floatY = reduced ? 0 : Math.sin(t * 1.6) * .026;
+      const floatX = reduced ? 0 : Math.cos(t * 1.2) * .016;
+      balloonGlow.position.set(.61 + floatX, .71 + floatY, .052);
+      balloonGlint.position.set(.56 + floatX * .7, .76 + floatY, .072);
+      const pulse = reduced ? .20 : .14 + .16 * (.5 + .5 * Math.sin(t * 2.3));
       balloonGlowMat.opacity = pulse * vis;
+      balloonGlintMat.opacity = (.30 + pulse * 1.1) * vis;
+      balloonGlint.scale.setScalar(.76 + pulse * .85);
+      balloonGlint.rotation.z = reduced ? 0 : t * .28;
     });
 
-    // 6 warm golden wish embers drifting gently upward above the cupcake & teddy
-    for (let i = 0; i < 6; i++) {
+    // 10 multi-Z warm golden wish embers & buoyant party sparkles drifting in 3D space in front of teddy & cupcake
+    for (let i = 0; i < 10; i++) {
       const mat = new THREE.MeshBasicMaterial({
         map: starTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0,
       });
-      const size = .052 + (i % 3) * .02;
+      const size = .052 + (i % 3) * .024;
       const ember = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
       ember.renderOrder = 6;
       group.add(ember);
-      const baseX = wickX + (i % 3 - 1) * .16 + Math.sin(i * 1.9) * .06;
-      const speed = .13 + (i % 3) * .03;
-      const offset = i * .31;
+      const baseX = i < 6 ? wickX + (i % 3 - 1) * .20 + Math.sin(i * 1.9) * .08 : -.62 + ((i - 6) / 3) * 1.38;
+      const speed = .10 + (i % 4) * .025;
+      const offset = i * .21;
+      const emberZ = .028 + (i % 4) * .040;
       updaters.push((t, vis, reduced) => {
         if (reduced) { mat.opacity = 0; return; }
         const p = (t * speed + offset) % 1;
-        ember.position.set(baseX + Math.sin(p * Math.PI * 2 + i) * .055, wickY + .06 + p * .62, .006);
+        const startY = i < 6 ? wickY + .06 : -.55;
+        ember.position.set(baseX + Math.sin(p * Math.PI * 2 + i) * .075, startY + p * (i < 6 ? .82 : 1.38), emberZ);
         const fade = Math.sin(p * Math.PI);
-        const twinkle = .65 + .35 * Math.sin(t * 6.2 + i * 2.1);
-        mat.opacity = fade * twinkle * .7 * vis;
-        ember.scale.setScalar(.72 + fade * .42);
+        const twinkle = .62 + .38 * Math.sin(t * 6.0 + i * 2.1);
+        mat.opacity = fade * twinkle * .78 * vis;
+        ember.scale.setScalar(.74 + fade * .48);
       });
     }
   } else if (slug === "atelier-tea") {
     const starTex = starSprite();
     const glowTex = glowSprite();
 
-    // Calibrated exact berry-tart golden sparkler burst tip on atelier-tea/base.webp
+    // Calibrated exact berry-tart golden sparkler burst tip on atelier-tea/base.webp (elevated in 3D Z!)
     const spX = .593;
     const spY = .433;
     const spHaloMat = new THREE.MeshBasicMaterial({
-      map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .55,
+      map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .60,
     });
-    const spHalo = new THREE.Mesh(new THREE.PlaneGeometry(.48, .48), spHaloMat);
-    spHalo.position.set(spX, spY, .004);
+    const spHalo = new THREE.Mesh(new THREE.PlaneGeometry(.58, .58), spHaloMat);
+    spHalo.position.set(spX, spY, .042);
     spHalo.renderOrder = 5;
 
     const spCoreMat = new THREE.MeshBasicMaterial({
-      map: starTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .88,
+      map: starTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .94,
     });
-    const spCore = new THREE.Mesh(new THREE.PlaneGeometry(.24, .24), spCoreMat);
-    spCore.position.set(spX, spY, .006);
+    const spCore = new THREE.Mesh(new THREE.PlaneGeometry(.28, .28), spCoreMat);
+    spCore.position.set(spX, spY, .062);
     spCore.renderOrder = 6;
     group.add(spHalo, spCore);
 
     updaters.push((t, vis, reduced) => {
       const crackle = reduced ? 0 : Math.sin(t * 11.5) * .4 + Math.sin(t * 19.3 + 1.1) * .35 + Math.cos(t * 7.2) * .25;
-      spCore.scale.setScalar(.86 + crackle * .22);
-      spCore.rotation.z = reduced ? 0 : t * .55;
-      spCoreMat.opacity = (.78 + crackle * .18) * vis;
-      spHalo.scale.setScalar(.95 + crackle * .14);
-      spHaloMat.opacity = (.42 + crackle * .14) * vis;
+      spCore.scale.setScalar(.88 + crackle * .26);
+      spCore.rotation.z = reduced ? 0 : t * .62;
+      spCoreMat.opacity = (.82 + crackle * .18) * vis;
+      spHalo.scale.setScalar(.96 + crackle * .16);
+      spHaloMat.opacity = (.46 + crackle * .16) * vis;
     });
 
-    // 7 tiny radiating golden sparkler sparks popping gently around the sparkler tip
-    for (let i = 0; i < 7; i++) {
+    // 14 multi-Z 3D arching golden sparks bursting outward in real 3D trajectories around the sparkler tip!
+    for (let i = 0; i < 14; i++) {
       const mat = new THREE.MeshBasicMaterial({
         map: starTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0,
       });
-      const size = .045 + (i % 3) * .016;
+      const size = .044 + (i % 3) * .020;
       const spark = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
       spark.renderOrder = 6;
       group.add(spark);
-      const angle = (i / 7) * Math.PI * 2 + .35;
-      const speed = .55 + (i % 3) * .16;
-      const offset = i * .23;
+      const angle = (i / 14) * Math.PI * 2 + .22;
+      const speed = .50 + (i % 4) * .14;
+      const offset = i * .17;
+      const zArc = .045 + (i % 4) * .034;
       updaters.push((t, vis, reduced) => {
         if (reduced) { mat.opacity = 0; return; }
         const p = (t * speed + offset) % 1;
-        const r = .03 + p * .24;
-        spark.position.set(spX + Math.cos(angle) * r, spY + Math.sin(angle) * r - p * p * .08, .007);
+        const r = .03 + p * .31;
+        spark.position.set(
+          spX + Math.cos(angle) * r,
+          spY + Math.sin(angle) * r - p * p * .11,
+          zArc + Math.sin(p * Math.PI) * .045,
+        );
         const fade = Math.sin(p * Math.PI);
-        mat.opacity = fade * .84 * vis;
-        spark.scale.setScalar(.55 + (1 - p) * .6);
+        mat.opacity = fade * .90 * vis;
+        spark.scale.setScalar(.55 + (1 - p) * .68);
       });
     }
 
-    // 6 gently curling warm steam-star motes rising from the rose-painted porcelain teacup
-    for (let i = 0; i < 6; i++) {
+    // 10 multi-Z silky curling warm tea-steam wisps & rising golden stars floating out of the rose porcelain teacup
+    for (let i = 0; i < 10; i++) {
+      const isStar = i % 2 === 0;
       const mat = new THREE.MeshBasicMaterial({
-        map: i % 2 === 0 ? starTex : glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0,
+        map: isStar ? starTex : glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0,
       });
-      const size = i % 2 === 0 ? .068 : .13;
+      const size = isStar ? .068 + (i % 3) * .018 : .18 + (i % 3) * .04;
       const wisp = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
-      wisp.renderOrder = 5;
+      wisp.renderOrder = isStar ? 6 : 5;
       group.add(wisp);
-      const speed = .11 + (i % 3) * .025;
-      const offset = i * .27;
+      const speed = .095 + (i % 4) * .022;
+      const offset = i * .19;
+      const wispZ = .026 + (i % 4) * .036;
       updaters.push((t, vis, reduced) => {
         if (reduced) { mat.opacity = 0; return; }
         const p = (t * speed + offset) % 1;
-        const x = -.499 + Math.sin(p * Math.PI * 2.2 + i) * .14 + (i % 2 ? .04 : -.04);
-        const y = -.14 + p * .86;
-        wisp.position.set(x, y, .005);
+        const x = -.499 + Math.sin(p * Math.PI * 2.3 + i) * .16 + (i % 2 ? .04 : -.04);
+        const y = -.18 + p * 1.02;
+        wisp.position.set(x, y, wispZ + p * .03);
         const fade = Math.sin(p * Math.PI);
-        mat.opacity = fade * (i % 2 === 0 ? .66 : .34) * vis;
-        wisp.scale.setScalar(.7 + fade * .4);
+        mat.opacity = fade * (isStar ? .74 : .36) * vis;
+        wisp.scale.setScalar(isStar ? (.72 + fade * .42) : (.75 + p * .72));
+      });
+    }
+
+    // Subtle gilded brass cake-stand & porcelain teacup rim shimmer glints
+    const glints = [
+      { x: .36, y: -.22, z: .044, phase: .4 },
+      { x: -.32, y: -.52, z: .040, phase: 2.3 },
+    ];
+    for (const g of glints) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: starTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .45,
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(.14, .14), mat);
+      mesh.position.set(g.x, g.y, g.z);
+      mesh.renderOrder = 6;
+      group.add(mesh);
+      updaters.push((t, vis, reduced) => {
+        const pulse = reduced ? .4 : .25 + .55 * (.5 + .5 * Math.sin(t * 2.6 + g.phase));
+        mat.opacity = pulse * vis;
+        mesh.scale.setScalar(.72 + pulse * .45);
       });
     }
   }

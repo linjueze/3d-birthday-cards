@@ -126,26 +126,40 @@ function buildReliefDisplacement(source: HTMLCanvasElement, illustration: HTMLCa
   }
   dCtx.putImageData(dispImg, 0, 0);
 
+  const isSculptedTrio = slug === "atelier-tea" || slug === "teddy-birthday" || slug === "sakura-mail";
   const aoCanvas = document.createElement("canvas");
   aoCanvas.width = w;
   aoCanvas.height = h;
   const aCtx = aoCanvas.getContext("2d")!;
-  aCtx.filter = "blur(5.5px)";
-  aCtx.drawImage(dispCanvas, 3, 5, w, h);
+  aCtx.filter = isSculptedTrio ? "blur(6px)" : "blur(5.5px)";
+  aCtx.drawImage(dispCanvas, slug === "teddy-birthday" ? 2.5 : isSculptedTrio ? 3.5 : 3, slug === "teddy-birthday" ? 4.0 : isSculptedTrio ? 5.5 : 5, w, h);
   aCtx.filter = "none";
   const img = aCtx.getImageData(0, 0, w, h);
   const d = img.data;
-  const sr = slug === "starry-wish" ? 12 : slug === "confetti-atelier" ? 56 : 54;
-  const sg = slug === "starry-wish" ? 22 : slug === "confetti-atelier" ? 18 : 34;
-  const sb = slug === "starry-wish" ? 46 : slug === "confetti-atelier" ? 28 : 26;
-  const maxAo = slug === "starry-wish" ? 0.24 : slug === "confetti-atelier" ? 0.20 : 0.20;
-  for (let i = 0; i < d.length; i += 4) {
-    const lum = d[i] / 255;
-    const alpha = Math.pow(Math.max(0, lum - 0.22) / 0.78, 1.45) * maxAo;
-    d[i] = sr;
-    d[i + 1] = sg;
-    d[i + 2] = sb;
-    d[i + 3] = Math.round(alpha * 255);
+  const sr = slug === "starry-wish" ? 12 : slug === "confetti-atelier" ? 56 : slug === "atelier-tea" ? 48 : slug === "sakura-mail" ? 68 : 66;
+  const sg = slug === "starry-wish" ? 22 : slug === "confetti-atelier" ? 18 : slug === "atelier-tea" ? 44 : slug === "sakura-mail" ? 38 : 48;
+  const sb = slug === "starry-wish" ? 46 : slug === "confetti-atelier" ? 28 : slug === "atelier-tea" ? 32 : slug === "sakura-mail" ? 42 : 34;
+  const maxAo = slug === "starry-wish" ? 0.24 : slug === "confetti-atelier" ? 0.20 : slug === "teddy-birthday" ? 0.16 : isSculptedTrio ? 0.24 : 0.20;
+  for (let row = 0; row < h; row++) {
+    const v = row / h;
+    for (let col = 0; col < w; col++) {
+      const u = col / w;
+      const i = (row * w + col) * 4;
+      const lum = d[i] / 255;
+      const floor = isSculptedTrio ? 0.20 : 0.22;
+      // Keep teddy's floating helium heart balloon clean & airy with zero dark shadow blob behind it!
+      let balloonAtten = 1;
+      if (slug === "teddy-birthday") {
+        const bx = smooth(0.54, 0.62, u);
+        const by = 1 - smooth(0.45, 0.56, v);
+        balloonAtten = 1 - bx * by * 0.92;
+      }
+      const alpha = Math.pow(Math.max(0, lum - floor) / (1 - floor), 1.4) * maxAo * balloonAtten;
+      d[i] = sr;
+      d[i + 1] = sg;
+      d[i + 2] = sb;
+      d[i + 3] = Math.round(alpha * 255);
+    }
   }
   aCtx.putImageData(img, 0, 0);
 
@@ -241,7 +255,9 @@ export function buildBook(
   root.add(spine);
 
   const isDarkCover = slug === "starry-wish" || slug === "confetti-atelier";
-  const baseFoilEnv = isDarkCover ? 1.05 : .58;
+  const isSculptedTrio = slug === "atelier-tea" || slug === "teddy-birthday" || slug === "sakura-mail";
+  const cardDispScale = isSculptedTrio ? .086 : RELIEF_DISP_SCALE;
+  const baseFoilEnv = isDarkCover ? 1.05 : isSculptedTrio ? .78 : .58;
 
   // Frame 0: Paint the inline 240x320 NEW illustrated cover (or cached full-res base.webp) immediately —
   // matte cotton paper stays free of envMap glare so light cream covers keep 100% rich illustration contrast!
@@ -258,9 +274,9 @@ export function buildBook(
     opacity: 0,
   });
   const relief = studioMaterial({
-    map: imageTexture(artwork.illustration), normalMap: reliefNormal, normalScale: new THREE.Vector2(.64, .64),
+    map: imageTexture(artwork.illustration), normalMap: reliefNormal, normalScale: new THREE.Vector2(isSculptedTrio ? .88 : .64, isSculptedTrio ? .88 : .64),
     transparent: true, depthWrite: false, alphaTest: .025,
-    clearcoat: .16, clearcoatRoughness: .58, roughness: .75,
+    clearcoat: isSculptedTrio ? .28 : .16, clearcoatRoughness: isSculptedTrio ? .44 : .58, roughness: isSculptedTrio ? .66 : .75,
   });
   const foil = studioMaterial({
     map: imageTexture(artwork.foil), normalMap: reliefNormal, normalScale: new THREE.Vector2(.68, .68),
@@ -315,17 +331,17 @@ export function buildBook(
         reliefDispTex?.dispose();
         reliefShadowMat.map?.dispose();
 
-        reliefNormal = heightNormal(replacement.height, .92);
+        reliefNormal = heightNormal(replacement.height, isSculptedTrio ? 1.28 : .92);
         const sculpted = buildReliefDisplacement(replacement.height, replacement.illustration, slug);
         reliefDispTex = sculpted.displacement;
 
         relief.normalMap = foil.normalMap = reliefNormal;
         relief.displacementMap = foil.displacementMap = reliefDispTex;
-        relief.displacementScale = RELIEF_DISP_SCALE;
+        relief.displacementScale = cardDispScale;
         relief.displacementBias = 0;
-        foil.displacementScale = RELIEF_DISP_SCALE;
+        foil.displacementScale = cardDispScale;
         foil.displacementBias = .0035;
-        foilSheen.setHeightMap(reliefDispTex, RELIEF_DISP_SCALE);
+        foilSheen.setHeightMap(reliefDispTex, cardDispScale);
 
         reliefShadowMat.map = sculpted.aoShadow;
         reliefShadowMat.opacity = 1;
@@ -525,7 +541,7 @@ export function buildBook(
   }
 
   function animate(elapsed: number, yaw: number, pitch: number, openFraction: number, reduced: boolean, draggingStickerId?: string | null) {
-    const disp = reliefDispTex ? RELIEF_DISP_SCALE * Math.max(0, 1 - openFraction * 2.2) : 0;
+    const disp = reliefDispTex ? cardDispScale * Math.max(0, 1 - openFraction * 2.2) : 0;
     if (relief.displacementScale !== disp) {
       relief.displacementScale = disp;
       foil.displacementScale = disp;
