@@ -351,7 +351,7 @@ function interiorPaper(id: PaperId, side: "left" | "right") {
     drawPath(ctx, "M 69 71 H 699 V 953 H 69Z", undefined, "#d6bd957e", 1.2);
     drawPath(ctx, "M 76 78 H 692 V 946 H 76Z", undefined, "#fff7e791", 1);
   }
-  drawPaperGrain(ctx, ART_WIDTH, ART_HEIGHT, 12700, 6619, palette.grain);
+  drawPaperGrain(ctx, ART_WIDTH, ART_HEIGHT, 12700, 6619, palette.grain * .57);
   const gutter = side === "left" ? gradient(ctx, 635, 0, 768, 0, [[0,"#614b3100"],[.84,"#62432e13"],[1,"#654a2e24"]])
     : gradient(ctx, 0, 0, 133, 0, [[0,"#654a2e24"],[.16,"#62432e13"],[1,"#614b3100"]]);
   ctx.fillStyle = gutter;
@@ -586,9 +586,8 @@ function bodyLayout(ctx: CanvasRenderingContext2D, draft: CardDraft, width: numb
 }
 
 function insideRight(ctx: CanvasRenderingContext2D, draft: CardDraft, includeStickers: boolean) {
-  const palette = paperPalette[draft.paper];
-  const inkOption = INK_OPTIONS.find((item) => item.id === draft.ink);
-  const paperInk = inkOption ? (draft.paper === "kraft" ? inkOption.kraftColor : inkOption.color) : palette.ink;
+  const inkOption = INK_OPTIONS.find((item) => item.id === draft.ink) ?? INK_OPTIONS[0];
+  const paperInk = draft.paper === "kraft" ? inkOption.kraftColor : inkOption.color;
   const metallic = gold(ctx, 180, 903);
   ctx.fillStyle = paperInk;
   const family = fontFamily[draft.font];

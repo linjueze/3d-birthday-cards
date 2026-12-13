@@ -27,10 +27,10 @@ export const FONT_OPTIONS = [
 ] as const;
 
 export const INK_OPTIONS = [
-  { id: "sepia", label: "典雅咖棕", color: "#584033", kraftColor: "#4a3329" },
-  { id: "berry", label: "酒红莓果", color: "#7c3045", kraftColor: "#632234" },
-  { id: "indigo", label: "午夜黛蓝", color: "#2d426a", kraftColor: "#243554" },
-  { id: "pine", label: "松林墨绿", color: "#2f5447", kraftColor: "#254238" },
+  { id: "sepia", label: "典雅咖棕", color: "#412d24", kraftColor: "#352319" },
+  { id: "berry", label: "酒红莓果", color: "#662035", kraftColor: "#51172a" },
+  { id: "indigo", label: "午夜黛蓝", color: "#203356", kraftColor: "#192744" },
+  { id: "pine", label: "松林墨绿", color: "#204237", kraftColor: "#18332b" },
 ] as const;
 
 export type InkId = typeof INK_OPTIONS[number]["id"];

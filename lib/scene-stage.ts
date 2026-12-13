@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { TEMPLATES, type CardDraft, type TemplateSlug } from "./cards";
 import {
-  buildBook, buildEnvelope, buildPaperMaps, CARD_WIDTH, createShadow, disposeScene, ENVELOPE_WIDTH,
+  buildBook, buildEnvelope, buildPaperMaps, CARD_HEIGHT, CARD_WIDTH, createShadow, disposeScene, ENVELOPE_WIDTH,
 } from "./scene-model";
 import { STICKER_BASE_SIZE } from "./art";
 
@@ -24,6 +24,7 @@ export type SceneProps = {
   draggingSticker?: string | null;
   impulse?: SceneImpulse | null;
   focusMessage?: boolean;
+  onViewReset?: () => void;
   className?: string;
 };
 
@@ -199,7 +200,7 @@ export function createStage(
   let requestedPanY = 0;
   let panX = 0;
   let panY = 0;
-  let activeFocusMessage = Boolean(read().focusMessage);
+  let activeFocusMessage = false;
   let lastImpulseId = 0;
   let impulseKind: SceneImpulse["kind"] | null = null;
   let impulseStart = 0;
@@ -224,7 +225,7 @@ export function createStage(
     }
     const aspect = width / height;
     const factor = 1 - 1 / zLevel;
-    const maxX = cameraSize * aspect * .54 * factor;
+    const maxX = Math.max(activeFocusMessage ? CARD_WIDTH / 2 : 0, cameraSize * aspect * .54 * factor);
     const maxY = cameraSize * .52 * factor;
     requestedPanX = THREE.MathUtils.clamp(requestedPanX, -maxX, maxX);
     requestedPanY = THREE.MathUtils.clamp(requestedPanY, -maxY, maxY);
@@ -405,12 +406,16 @@ export function createStage(
     if (activeFocusMessage !== wantFocus) {
       activeFocusMessage = wantFocus;
       if (wantFocus) {
-        requestedZoom = 1.85;
+        const spreadHeight = (2 * CARD_WIDTH + .56) * height / Math.max(width, 1);
+        requestedZoom = mode === "letter" && mobile
+          ? THREE.MathUtils.clamp(spreadHeight * .94 / CARD_HEIGHT, 1.6, 1.92)
+          : 1.85;
+        velPitch = velYaw = 0;
         requestedPitch = 0;
         requestedYaw = 0;
-        requestedPanX = CARD_WIDTH * .48;
-        requestedPanY = 0;
-        onZoomChange?.(1.85);
+        requestedPanX = CARD_WIDTH * .5;
+        requestedPanY = mode === "letter" && mobile ? -.065 : 0;
+        onZoomChange?.(requestedZoom);
       } else if (requestedZoom > 1.01) {
         requestedZoom = 1;
         requestedPanX = 0;
@@ -606,8 +611,8 @@ export function createStage(
         envRy *= flattenTilt;
         envRz *= flattenTilt;
         envelopeScale = mix(1, .84, span(time, 1.56, 2.34));
-        flap = 3.06 * span(time, .22, .78);
-        fracture = span(time, .02, .58);
+        flap = 3.06 * span(time, .36, .88);
+        fracture = span(time, .02, .55);
         wax = 1;
       } else if (envelopePhase === "sealed") {
         wax = .001 + .999 * span(time, 0, .48);

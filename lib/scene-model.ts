@@ -507,7 +507,8 @@ export function buildBook(
       for (const material of [exterior, backing, leftMaterial, rightMaterial]) {
         material.normalMap = maps.normal;
         material.roughnessMap = maps.roughness;
-        const scale = paper === "watercolor" ? .35 : .22;
+        const inside = material === leftMaterial || material === rightMaterial;
+        const scale = (paper === "watercolor" ? .35 : .22) * (inside ? .45 : 1);
         material.normalScale.set(scale, scale);
         material.roughness = paper === "pearl" ? .60 : .94;
         material.clearcoat = paper === "pearl" ? .31 : .02;
@@ -646,15 +647,51 @@ function seam(points: THREE.Vector3[], color: string, size: number) {
 }
 
 function waxDiskHalf(side: 1 | -1) {
-  const radius = .41;
+  const radius = .35;
   const outline: [number, number][] = [];
   for (let step = 0; step <= 28; step++) {
     const angle = Math.PI / 2 - side * (Math.PI * step / 28);
-    const localRadius = radius * (1 + .068 * Math.sin(angle * 7 + .2) + .025 * Math.cos(angle * 13));
-    outline.push([localRadius * Math.cos(angle), localRadius * Math.sin(angle)]);
+    outline.push([radius * Math.cos(angle), radius * Math.sin(angle)]);
   }
   outline.push([-.07, -.26], [.015, -.16], [-.010, -.066], [.066, .034], [-.056, .14], [.007, .25]);
   return envelopeShape(outline);
+}
+
+// Sweep a section from the recessed stamp bed over the lip to the pooled wax.
+// Both halves sample identical heights at the fracture so the seal stays continuous.
+function waxRim(side: 1 | -1) {
+  const profile = [
+    // Radius, height, edge variation, ambient shading
+    [.247, .064, 0, .78], [.264, .071, 0, .72], [.292, .073, 0, .55],
+    [.305, .079, .03, .62], [.318, .103, .08, .82], [.329, .126, .15, 1],
+    [.344, .139, .26, 1.14], [.362, .142, .42, 1.2], [.385, .132, .7, 1.12],
+    [.414, .107, .9, 1], [.431, .081, 1, .91], [.437, .052, 1, .84],
+    [.431, .024, 1, .72], [.409, .003, .9, .57], [.339, -.006, 0, .52],
+  ];
+  const positions: number[] = [], colors: number[] = [], indices: number[] = [];
+  const segments = 80;
+  for (let i = 0; i <= segments; i++) {
+    const a = Math.PI / 2 + side * Math.PI * (i / segments - 1);
+    const edge = .024 * Math.sin(a * 5 + .7) + .014 * Math.sin(a * 9) + .008 * Math.cos(a * 14);
+    const swell = .019 * Math.cos(a * 4 + .3) + .013 * Math.sin(a * 7);
+    profile.forEach(([radius, z, variation, light], j) => {
+      const r = radius + edge * variation;
+      const h = z * (1 + swell * Math.min(1, variation * 3) / .14);
+      positions.push(r * Math.cos(a), r * Math.sin(a), h);
+      colors.push(light, light, light);
+      if (!i || !j) return;
+      const p = i * profile.length + j;
+      const q = p - profile.length;
+      if (side === 1) indices.push(q - 1, q, p, q - 1, p, p - 1);
+      else indices.push(q - 1, p, q, q - 1, p - 1, p);
+    });
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function waxMotifShape(kind: WaxId, side: 1 | -1) {
@@ -675,14 +712,18 @@ function waxMotifShape(kind: WaxId, side: 1 | -1) {
     return s;
   }
   if (kind === "rose") {
-    const pts: [number, number][] = [[0, .155]];
-    for (let i = 1; i <= 14; i++) {
-      const t = i / 14;
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 48; i++) {
+      const t = i / 48;
       const a = Math.PI / 2 - side * Math.PI * t;
-      const r = .124 + .032 * Math.sin(t * Math.PI * 5);
+      const r = .096 + .068 * Math.sqrt(.51 + .5 * Math.cos(t * Math.PI * 5));
       pts.push([Math.cos(a) * r, Math.sin(a) * r]);
     }
-    pts.push([0, -.155]);
+    // Half of the hollow flower centre.
+    for (let i = 0; i <= 16; i++) {
+      const a = -Math.PI / 2 + Math.PI * i / 16;
+      pts.push([side * .05 * Math.cos(a), .05 * Math.sin(a)]);
+    }
     return envelopeShape(pts);
   }
   // Classic 4-point celestial star ("gold")
@@ -693,8 +734,8 @@ function waxMotifShape(kind: WaxId, side: 1 | -1) {
 
 function waxMark(side: 1 | -1, material: THREE.Material) {
   const ring = new THREE.Group();
-  for (const radius of [.281, .237]) {
-    const geometry = new THREE.TorusGeometry(radius, radius > .26 ? .012 : .006, 7, 46, Math.PI);
+  for (const radius of [.272, .227]) {
+    const geometry = new THREE.TorusGeometry(radius, radius > .26 ? .015 : .008, 10, 60, Math.PI);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.rotation.z = side === 1 ? -Math.PI / 2 : Math.PI / 2;
     ring.add(mesh);
@@ -702,18 +743,20 @@ function waxMark(side: 1 | -1, material: THREE.Material) {
   const motifs = new Map<WaxId, THREE.Mesh>();
   for (const option of WAX_OPTIONS) {
     const geometry = new THREE.ExtrudeGeometry(waxMotifShape(option.id, side), {
-      depth: .008, bevelEnabled: true, bevelSize: .007, bevelThickness: .003, bevelSegments: 2,
+      depth: .024, bevelEnabled: true, bevelSize: .009, bevelThickness: .013, bevelSegments: 4,
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.visible = option.id === "rose";
     ring.add(mesh);
     motifs.set(option.id, mesh);
   }
-  const dot = new THREE.Mesh(new THREE.SphereGeometry(.018, 9, 6), material);
-  dot.position.set(side * .11, .12 * side, 0);
-  dot.scale.z = .4;
-  ring.add(dot);
-  ring.position.z = .093;
+  const bead = new THREE.SphereGeometry(.015, 10, 8);
+  for (const y of [-.092, 0, .092]) {
+    const dot = new THREE.Mesh(bead, material);
+    dot.position.set(side * Math.sqrt(.195 ** 2 - y ** 2), y, .004);
+    ring.add(dot);
+  }
+  ring.position.z = .074;
   return { ring, motifs };
 }
 
@@ -797,20 +840,24 @@ export function buildEnvelope(paper: ScenePaperMaps, metalEnv?: THREE.Texture) {
   const waxSpot = new THREE.Group();
   waxSpot.position.set(0, -flapHeight + .01, .035);
   flap.add(waxSpot);
-  const waxMaterial = studioMaterial({ color: "#9f354d", roughness: .25, clearcoat: .86, clearcoatRoughness: .15, metalness: .09, envMap: metalEnv ?? null, envMapIntensity: .45 });
-  const stampMaterial = studioMaterial({ color: "#c2677e", emissive: "#5e1629", emissiveIntensity: .08, roughness: .38, clearcoat: .60, envMap: metalEnv ?? null, envMapIntensity: .38 });
+  const contact = createShadow();
+  contact.position.set(.032, -.072, -.022);
+  waxSpot.add(contact);
+  const waxMaterial = studioMaterial({ color: "#9f354d", roughness: .34, clearcoat: .94, clearcoatRoughness: .24, metalness: .08, envMap: metalEnv ?? null, envMapIntensity: .70 });
   const crackedWax = waxMaterial.clone();
-  const crackedStamp = stampMaterial.clone();
-  crackedWax.transparent = crackedStamp.transparent = true;
+  const lip = waxMaterial.clone();
+  lip.vertexColors = true;
+  const crackedStamp = studioMaterial({ color: "#c67185", emissive: "#5e1629", emissiveIntensity: .08, roughness: .32, clearcoat: .8, clearcoatRoughness: .23, envMap: metalEnv ?? null, envMapIntensity: .52 });
+  crackedWax.transparent = crackedStamp.transparent = lip.transparent = true;
   const motifMaps: Map<WaxId, THREE.Mesh>[] = [];
   const fragments = ([-1, 1] as const).map((side) => {
     const fragment = new THREE.Group();
     const shape = new THREE.ExtrudeGeometry(waxDiskHalf(side), {
-      depth: .063, bevelSegments: 3, bevelSize: .032, bevelThickness: .023, steps: 1,
+      depth: .064, bevelSegments: 3, bevelSize: .005, bevelThickness: .005, steps: 1,
     });
     const mark = waxMark(side, crackedStamp);
     motifMaps.push(mark.motifs);
-    fragment.add(new THREE.Mesh(shape, crackedWax), mark.ring);
+    fragment.add(new THREE.Mesh(shape, crackedWax), new THREE.Mesh(waxRim(side), lip), mark.ring);
     waxSpot.add(fragment);
     return fragment;
   });
@@ -827,8 +874,7 @@ export function buildEnvelope(paper: ScenePaperMaps, metalEnv?: THREE.Texture) {
     const preset = WAX_OPTIONS.find((item) => item.id === waxId) ?? WAX_OPTIONS[0];
     waxMaterial.color.set(preset.color);
     crackedWax.color.set(preset.color);
-    stampMaterial.color.set(preset.stamp);
-    stampMaterial.emissive.set(preset.emissive);
+    lip.color.set(preset.color);
     crackedStamp.color.set(preset.stamp);
     crackedStamp.emissive.set(preset.emissive);
     for (const map of motifMaps) {
@@ -859,7 +905,10 @@ export function buildEnvelope(paper: ScenePaperMaps, metalEnv?: THREE.Texture) {
     const waxRadius = (.095 + .305 * waxProgress) * dropBounce;
     molten.scale.set(waxRadius * (1 + waxProgress * .13), waxRadius, .025 + .065 * waxProgress);
     molten.position.z = -.006 + .073 * waxProgress;
-    crackedWax.opacity = crackedStamp.opacity = 1 - THREE.MathUtils.smoothstep(fracture, .50, 1);
+    contact.visible = (molten.visible || sealed > 0) && fracture < .6;
+    contact.scale.setScalar(sealed > 0 ? 1.32 : waxRadius * 2.9);
+    contact.material.opacity = .94 * (1 - THREE.MathUtils.smoothstep(fracture, 0, .6));
+    crackedWax.opacity = crackedStamp.opacity = lip.opacity = 1 - THREE.MathUtils.smoothstep(fracture, .50, 1);
     fragments.forEach((fragment, index) => {
       const direction = index === 0 ? -1 : 1;
       fragment.visible = sealed > 0 && fracture < 1;

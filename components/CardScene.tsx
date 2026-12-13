@@ -57,7 +57,7 @@ function FallbackCover({ slug }: { slug: TemplateSlug }) {
   return <PaintedCanvas image={replacement?.slug === slug ? replacement.canvas : (hasExternal ? getInitialCoverBase(slug) : coverArt(slug).composite)} />;
 }
 
-function Fallback({ draft, mode, envelope, open, sealProgress, selectedSticker }: SceneProps) {
+function Fallback({ draft, mode, envelope, open, focusMessage, sealProgress, selectedSticker }: SceneProps) {
   const [mounted, setMounted] = useState(false);
   const [fontVersion, setFontVersion] = useState(0);
   useEffect(() => {
@@ -95,7 +95,7 @@ function Fallback({ draft, mode, envelope, open, sealProgress, selectedSticker }
         );
       })}
       {(!envelopeVisible || packPhase) && (
-        <div className="scene-fallback-book" data-open={!!open && !envelopeVisible} data-scene-card={draft.template}>
+        <div className="scene-fallback-book" data-open={!!open && !envelopeVisible} data-focus={focusMessage} data-scene-card={draft.template}>
           <div className="scene-fallback-inside" data-scene-paper>
             {open && !envelopeVisible && (
               <>
@@ -203,6 +203,7 @@ export default function CardScene(props: SceneProps) {
     root.current?.style.setProperty("--fallback-pan-x", `${x}px`);
     root.current?.style.setProperty("--fallback-pan-y", `${y}px`);
     setZoom(clamped);
+    if (clamped === 1 && latest.current.focusMessage) latest.current.onViewReset?.();
     return clamped;
   }
 
@@ -243,7 +244,10 @@ export default function CardScene(props: SceneProps) {
       target?.style.setProperty("--wax-x", `${xPct}%`);
       target?.style.setProperty("--wax-y", `${yPct}%`);
     };
-    stage.current = createStage(element, () => latest.current, setGpu, setZoom, updateWax);
+    stage.current = createStage(element, () => latest.current, setGpu, (scale) => {
+      setZoom(scale);
+      if (scale === 1 && latest.current.focusMessage) latest.current.onViewReset?.();
+    }, updateWax);
     return () => {
       stage.current?.destroy();
       stage.current = undefined;
@@ -251,19 +255,14 @@ export default function CardScene(props: SceneProps) {
   }, []);
 
   useEffect(() => {
-    if (!canZoom || !gpu) {
-      if (!canZoom) applyFallbackView(1, 0, 0);
-    }
-  }, [canZoom, gpu]);
-
-  useEffect(() => {
     if (!gpu) {
       fallbackRotation.current = { pitch: 0, yaw: 0 };
       root.current?.style.removeProperty("--fallback-x");
       root.current?.style.removeProperty("--fallback-y");
-      applyFallbackView(1, 0, 0);
+      const focus = props.open && props.focusMessage && canZoom;
+      applyFallbackView(focus ? 1.75 : 1, 0, 0);
     }
-  }, [props.draft.template, gpu]);
+  }, [props.draft.template, props.open, props.focusMessage, canZoom, gpu]);
 
   useEffect(() => {
     const el = root.current;

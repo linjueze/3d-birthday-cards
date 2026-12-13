@@ -53,6 +53,7 @@ export default function LetterReader() {
   const [keepsakeUrl, setKeepsakeUrl] = useState("");
   const [keepsakeSavedNote, setKeepsakeSavedNote] = useState("");
   const hasOpenedCard = useRef(false);
+  const focusTimer = useRef<number | undefined>(undefined);
   const userMuted = useRef(false);
   const transcript = useRef<HTMLDialogElement>(null);
   const keepsakeDialog = useRef<HTMLDialogElement>(null);
@@ -116,6 +117,32 @@ export default function LetterReader() {
     const timer = window.setTimeout(() => setBurst(false), 2600);
     return () => window.clearTimeout(timer);
   }, [burst]);
+
+  const cancelAutoFocus = useCallback(() => {
+    window.clearTimeout(focusTimer.current);
+    focusTimer.current = undefined;
+  }, []);
+
+  useEffect(() => {
+    if (!open || scene !== "opened") return;
+    const portrait = window.matchMedia("(max-width: 680px) and (orientation: portrait)");
+    const framePage = () => {
+      cancelAutoFocus();
+      if (!portrait.matches) {
+        setFocusMessage(false);
+        return;
+      }
+      // Show the full spread for a beat before moving in to read.
+      const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 950;
+      focusTimer.current = window.setTimeout(() => setFocusMessage(true), delay);
+    };
+    framePage();
+    portrait.addEventListener("change", framePage);
+    return () => {
+      cancelAutoFocus();
+      portrait.removeEventListener("change", framePage);
+    };
+  }, [open, scene, cancelAutoFocus]);
 
   function toggleCard() {
     if (scene !== "opened") return;
@@ -211,7 +238,7 @@ export default function LetterReader() {
               : "愿这一岁，多一点可爱的惊喜。"}</p>
           </div>
 
-          <div className={styles.stage}>
+          <div className={styles.stage} onPointerDownCapture={cancelAutoFocus} onWheelCapture={cancelAutoFocus} onKeyDownCapture={cancelAutoFocus}>
             <Stars className={styles.stardust} />
             {burst && <Stars className={styles.stardust} burst />}
             <CardScene
@@ -221,6 +248,7 @@ export default function LetterReader() {
               envelope={scene}
               open={open}
               focusMessage={focusMessage}
+              onViewReset={() => setFocusMessage(false)}
               onToggle={toggleCard}
               onReady={extractionComplete}
             />
@@ -267,7 +295,10 @@ export default function LetterReader() {
                     </button>
                   )}
                   {open && (
-                    <button type="button" className="pill pill-outline" aria-pressed={focusMessage} onClick={() => setFocusMessage((value) => !value)}>
+                    <button type="button" className="pill pill-outline" aria-pressed={focusMessage} onClick={() => {
+                      cancelAutoFocus();
+                      setFocusMessage((value) => !value);
+                    }}>
                       {focusMessage ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
                       {focusMessage ? "看双页" : "放大读字"}
                     </button>

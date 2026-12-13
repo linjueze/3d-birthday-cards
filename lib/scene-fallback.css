@@ -59,8 +59,15 @@
   transition: transform .22s cubic-bezier(.18,.67,.22,.98), width .62s ease-out;
 }
 .scene-fallback-book[data-open="true"] {
-  --page-width: min(55.45cqh, 46cqw);
-  transform: translate(0, -50%) translate3d(var(--fallback-pan-x, 0px), var(--fallback-pan-y, 0px), 180px) scale(var(--fallback-zoom, 1)) rotate(-.3deg) rotateX(var(--fallback-x, 2deg)) rotateY(var(--fallback-y, 0deg));
+  /* Size the canvas at its reading width so software compositing keeps ink sharp. */
+  --page-width: min(66cqh, 46cqw);
+  width: calc(var(--page-width) * var(--fallback-zoom, 1));
+  transform-origin: left center;
+  transform: translate(var(--focus-offset, 0%), -50%) translate(var(--fallback-pan-x, 0px), var(--fallback-pan-y, 0px)) rotateX(var(--fallback-x, 0deg)) rotateY(var(--fallback-y, 0deg));
+}
+.scene-fallback-book[data-open="true"][data-focus="true"] {
+  --focus-offset: -50%;
+  --page-width: min(40cqh, 46cqw);
 }
 .scene-fallback-inside,
 .scene-fallback-cover,
@@ -170,6 +177,9 @@
   background: radial-gradient(circle at 32% 25%, var(--wax-stamp, #be6278), var(--wax-color, #942c46) 64%, color-mix(in srgb, var(--wax-color, #942c46) 72%, #241016));
   box-shadow: inset 0 -.4rem .6rem #5e182a70, inset 0 .13rem .22rem #ffeab66a, 0 .22rem .35rem #63342042;
 }
+.scene-envelope-stamp {
+  filter: drop-shadow(1px 4px 3px #441b1263);
+}
 .scene-envelope-stamp span {
   position: absolute;
   inset: 0;
@@ -177,14 +187,19 @@
   place-items: center;
   color: var(--wax-stamp, #db8396);
   font-size: calc(var(--wax-size) * .56);
-  text-shadow: 0 1px 1px #421822;
+  background:
+    radial-gradient(circle at 29% 18%, #fff9df9e, transparent 9%),
+    radial-gradient(circle, var(--wax-color) 43%, #41141c66 49%, transparent 56%),
+    linear-gradient(145deg, var(--wax-stamp), var(--wax-color) 68%);
+  text-shadow: 0 -1px 1px #fff4c588, 0 2px 2px #42182296;
 }
 .scene-envelope-stamp span::before {
   content: "";
   position: absolute;
   inset: 16%;
-  border: 1px solid #e895a698;
-  outline: 1px solid #61182b5e;
+  border: 2px solid var(--wax-stamp);
+  box-shadow: 0 1px 2px #42182296, inset 0 2px 4px #2f121f70;
+  outline: 1px solid var(--wax-stamp);
   outline-offset: -4px;
   border-radius: 50%;
 }
