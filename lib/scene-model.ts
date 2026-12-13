@@ -863,11 +863,9 @@ export function buildEnvelope(paper: ScenePaperMaps, metalEnv?: THREE.Texture) {
   root.add(flap);
 
   let currentWax: WaxId = "rose";
-  let waxDropAt = 0;
   function setWax(waxId: WaxId) {
     if (currentWax === waxId) return;
     currentWax = waxId;
-    waxDropAt = performance.now();
     const preset = WAX_OPTIONS.find((item) => item.id === waxId) ?? WAX_OPTIONS[0];
     waxMaterial.color.set(preset.color);
     crackedWax.color.set(preset.color);
@@ -897,9 +895,7 @@ export function buildEnvelope(paper: ScenePaperMaps, metalEnv?: THREE.Texture) {
       lastBend = bend;
     }
     molten.visible = waxProgress > 0 && sealed === 0;
-    const dropAge = waxDropAt ? Math.min(1, (performance.now() - waxDropAt) / 360) : 1;
-    const dropBounce = dropAge < 1 ? 1 + Math.sin(dropAge * Math.PI * 1.5) * (1 - dropAge) * .28 : 1;
-    const waxRadius = (.095 + .305 * waxProgress) * dropBounce;
+    const waxRadius = .095 + .305 * waxProgress;
     molten.scale.set(waxRadius * (1 + waxProgress * .13), waxRadius, .025 + .065 * waxProgress);
     molten.position.z = -.006 + .073 * waxProgress;
     crackedWax.opacity = crackedStamp.opacity = lip.opacity = 1 - THREE.MathUtils.smoothstep(fracture, .50, 1);

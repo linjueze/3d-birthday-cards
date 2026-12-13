@@ -427,7 +427,7 @@ button:disabled { cursor: default; }
 .editor-shell[data-pack=unsealed] .editor-artwork { container-type: size; }
 .seal-target { width: 74px; height: 74px; display: grid; place-items: center; position: absolute; left: var(--wax-x, 50%); top: var(--wax-y, calc(50% + min(4.02cqh, 4.39cqw))); transform: translate(-50%,-50%); z-index: 3; padding: 0; border-radius: 50%; color: #fff4e7; background: transparent; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .seal-target svg:first-child { position: absolute; inset: 0; transform: rotate(-90deg); pointer-events: none; }
-.seal-target .wax-icon { width: clamp(12px, min(4.5cqw, 4.2cqh), 22px); height: auto; pointer-events: none; }
+.seal-target .lucide-stamp { pointer-events: none; }
 .seal-target circle { fill: none; stroke-width: 2; }
 .seal-track { stroke: #9b5f5b8a; stroke-dasharray: 3 4; }
 .seal-progress { stroke: #8f4052; stroke-linecap: round; }

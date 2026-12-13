@@ -588,7 +588,8 @@ export function createStage(
     if (showEnvelope) {
       envelope.setWax(draft.wax ?? "rose");
       const env = envelope.root;
-      let positionY = drift;
+      // The press target follows the envelope, so keep it still while sealing.
+      let positionY = mode === "pack" ? 0 : drift;
       let envRx = .02;
       let envRy = -.048;
       let envRz = -.014;
