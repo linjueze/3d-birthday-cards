@@ -6,6 +6,7 @@ import {
 } from "./art";
 import { TEMPLATES, WAX_OPTIONS, type CardDraft, type PaperId, type TemplateSlug, type WaxId } from "./cards";
 import { createCoverLivingFX, createFoilSheen } from "./scene-fx";
+import { sculptCover } from "./cover-relief";
 
 export const CARD_WIDTH = 3.12;
 export const CARD_HEIGHT = 4.16;
@@ -126,35 +127,22 @@ function buildReliefDisplacement(source: HTMLCanvasElement, illustration: HTMLCa
   }
   dCtx.putImageData(dispImg, 0, 0);
 
-  const isSculptedTrio = slug === "atelier-tea" || slug === "teddy-birthday" || slug === "sakura-mail";
   const aoCanvas = document.createElement("canvas");
   aoCanvas.width = w;
   aoCanvas.height = h;
   const aCtx = aoCanvas.getContext("2d")!;
-  aCtx.filter = isSculptedTrio ? "blur(6px)" : "blur(5.5px)";
-  aCtx.drawImage(dispCanvas, slug === "teddy-birthday" ? 2.5 : isSculptedTrio ? 3.5 : 3, slug === "teddy-birthday" ? 4.0 : isSculptedTrio ? 5.5 : 5, w, h);
+  aCtx.filter = "blur(5.5px)";
+  aCtx.drawImage(dispCanvas, 3, 5, w, h);
   aCtx.filter = "none";
   const img = aCtx.getImageData(0, 0, w, h);
   const d = img.data;
-  const sr = slug === "starry-wish" ? 12 : slug === "confetti-atelier" ? 56 : slug === "atelier-tea" ? 48 : slug === "sakura-mail" ? 68 : 66;
-  const sg = slug === "starry-wish" ? 22 : slug === "confetti-atelier" ? 18 : slug === "atelier-tea" ? 44 : slug === "sakura-mail" ? 38 : 48;
-  const sb = slug === "starry-wish" ? 46 : slug === "confetti-atelier" ? 28 : slug === "atelier-tea" ? 32 : slug === "sakura-mail" ? 42 : 34;
-  const maxAo = slug === "starry-wish" ? 0.24 : slug === "confetti-atelier" ? 0.20 : slug === "teddy-birthday" ? 0.16 : isSculptedTrio ? 0.24 : 0.20;
+  const [sr, sg, sb, maxAo] = slug === "starry-wish" ? [12, 22, 46, .24]
+    : slug === "confetti-atelier" ? [56, 18, 28, .2] : [66, 48, 34, .2];
   for (let row = 0; row < h; row++) {
-    const v = row / h;
     for (let col = 0; col < w; col++) {
-      const u = col / w;
       const i = (row * w + col) * 4;
       const lum = d[i] / 255;
-      const floor = isSculptedTrio ? 0.20 : 0.22;
-      // Keep teddy's floating helium heart balloon 100% spotless with ZERO dark shadow behind it!
-      let balloonAtten = 1;
-      if (slug === "teddy-birthday") {
-        const bx = smooth(0.48, 0.56, u);
-        const by = 1 - smooth(0.46, 0.56, v);
-        balloonAtten = 1 - bx * by;
-      }
-      const alpha = Math.pow(Math.max(0, lum - floor) / (1 - floor), 1.4) * maxAo * balloonAtten;
+      const alpha = Math.pow(Math.max(0, lum - .22) / .78, 1.4) * maxAo;
       d[i] = sr;
       d[i + 1] = sg;
       d[i + 2] = sb;
@@ -256,7 +244,6 @@ export function buildBook(
 
   const isDarkCover = slug === "starry-wish" || slug === "confetti-atelier";
   const isSculptedTrio = slug === "atelier-tea" || slug === "teddy-birthday" || slug === "sakura-mail";
-  const cardDispScale = isSculptedTrio ? .086 : RELIEF_DISP_SCALE;
   const baseFoilEnv = isDarkCover ? 1.05 : isSculptedTrio ? .78 : .58;
 
   // Frame 0: Paint the inline 240x320 NEW illustrated cover (or cached full-res base.webp) immediately —
@@ -288,8 +275,10 @@ export function buildBook(
   });
   const foilSheen = createFoilSheen(CARD_WIDTH, CARD_HEIGHT, foil.map!, isDarkCover);
   foilSheen.mesh.position.set(HALF_CARD, 0, CARD_DEPTH / 2 + .0145);
-  const livingFX = createCoverLivingFX(slug);
-  livingFX.group.position.set(HALF_CARD, 0, CARD_DEPTH / 2 + .068);
+  let surfaceDepth: ((x: number, y: number) => number) | undefined;
+  const fxOffset = .068;
+  const livingFX = createCoverLivingFX(slug, (x, y) => (surfaceDepth?.(x, y) ?? 0) - fxOffset);
+  livingFX.group.position.set(HALF_CARD, 0, CARD_DEPTH / 2 + fxOffset);
 
   // Subtle debossed vertical letterpress score-line crease 3mm from the spine
   const scoreMat = new THREE.MeshBasicMaterial({
@@ -332,20 +321,29 @@ export function buildBook(
         reliefShadowMat.map?.dispose();
 
         reliefNormal = heightNormal(replacement.height, isSculptedTrio ? 1.28 : .92);
-        const sculpted = buildReliefDisplacement(replacement.height, replacement.illustration, slug);
-        reliefDispTex = sculpted.displacement;
-
         relief.normalMap = foil.normalMap = reliefNormal;
-        relief.displacementMap = foil.displacementMap = reliefDispTex;
-        relief.displacementScale = cardDispScale;
-        relief.displacementBias = 0;
-        foil.displacementScale = cardDispScale;
-        foil.displacementBias = .0035;
-        foilSheen.setHeightMap(reliefDispTex, cardDispScale);
-
-        reliefShadowMat.map = sculpted.aoShadow;
-        reliefShadowMat.opacity = 1;
-        reliefShadowMat.needsUpdate = true;
+        if (isSculptedTrio) {
+          const surface = sculptCover(slug, replacement.height, CARD_WIDTH, CARD_HEIGHT);
+          surfaceDepth = surface.depth;
+          for (const layer of [panel, illustration, gilding, foilSheen.mesh]) {
+            layer.geometry.dispose();
+            layer.geometry = surface.geometry;
+          }
+          exterior.vertexColors = relief.vertexColors = foil.vertexColors = true;
+          exterior.needsUpdate = true;
+          reliefShadow.visible = false;
+          scoreLine.position.z = CARD_DEPTH / 2 + .037;
+        } else {
+          const sculpted = buildReliefDisplacement(replacement.height, replacement.illustration, slug);
+          reliefDispTex = sculpted.displacement;
+          relief.displacementMap = foil.displacementMap = reliefDispTex;
+          relief.displacementScale = foil.displacementScale = RELIEF_DISP_SCALE;
+          foil.displacementBias = .0035;
+          foilSheen.setHeightMap(reliefDispTex, RELIEF_DISP_SCALE);
+          reliefShadowMat.map = sculpted.aoShadow;
+          reliefShadowMat.opacity = 1;
+          reliefShadowMat.needsUpdate = true;
+        }
         relief.needsUpdate = foil.needsUpdate = true;
       }
       onMaterialChange();
@@ -542,7 +540,7 @@ export function buildBook(
   }
 
   function animate(elapsed: number, yaw: number, pitch: number, openFraction: number, reduced: boolean, draggingStickerId?: string | null) {
-    const disp = reliefDispTex ? cardDispScale * Math.max(0, 1 - openFraction * 2.2) : 0;
+    const disp = reliefDispTex ? RELIEF_DISP_SCALE * Math.max(0, 1 - openFraction * 2.2) : 0;
     if (relief.displacementScale !== disp) {
       relief.displacementScale = disp;
       foil.displacementScale = disp;

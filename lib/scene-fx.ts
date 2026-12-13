@@ -24,6 +24,23 @@ function glowSprite() {
   });
 }
 
+function cupcakeFlame() {
+  return makeCanvas(128, (ctx) => {
+    // Lean away from the muzzle. A warm rim stays visible over the light fur.
+    const edge = ctx.createLinearGradient(0, 8, 0, 122);
+    edge.addColorStop(0, "#ffb32a");
+    edge.addColorStop(.52, "#ff8b16");
+    edge.addColorStop(.86, "#ffcb49");
+    edge.addColorStop(1, "#fff0b2");
+    ctx.fillStyle = edge;
+    ctx.fill(new Path2D("M64 122 C5 111 25 69 62 41 Q88 21 87 6 C98 43 145 106 64 122Z"));
+    ctx.fillStyle = "#ffed8a";
+    ctx.fill(new Path2D("M64 121 C16 104 50 70 82 37 C91 55 121 109 64 121Z"));
+    ctx.fillStyle = "#fffef2";
+    ctx.fill(new Path2D("M64 121 C35 110 60 81 74 66 C87 91 93 112 64 121Z"));
+  });
+}
+
 function flameSprite() {
   return makeCanvas(128, (ctx, s) => {
     ctx.translate(s / 2, s * .72);
@@ -258,7 +275,7 @@ export interface CoverLivingFX {
  * Theme-specific 3D living micro-animations anchored cleanly onto the front cover plane.
  * All layers stay inside the card face and fade away gracefully as the cover opens.
  */
-export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
+export function createCoverLivingFX(slug: TemplateSlug, surfaceZ: (x: number, y: number) => number): CoverLivingFX {
   const group = new THREE.Group();
   const updaters: ((elapsed: number, vis: number, reduced: boolean) => void)[] = [];
 
@@ -526,33 +543,32 @@ export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
 
     // Elevated 3D wing-shimmer halos & crisp star glints hovering over the two embossed gold butterflies
     const butterflies = [
-      { x: .156, y: .458, z: .048, size: .42, phase: .2 },
-      { x: .655, y: .707, z: .064, size: .38, phase: 2.1 },
+      { x: .156, y: .458, size: .29, phase: .2 },
+      { x: .655, y: .707, size: .34, phase: 2.1 },
     ];
     for (const b of butterflies) {
       const haloMat = new THREE.MeshBasicMaterial({
         map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .38,
       });
       const halo = new THREE.Mesh(new THREE.PlaneGeometry(b.size, b.size), haloMat);
-      halo.position.set(b.x, b.y, b.z - .008);
       halo.renderOrder = 5;
 
       const glintMat = new THREE.MeshBasicMaterial({
         map: starTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .62,
       });
-      const glint = new THREE.Mesh(new THREE.PlaneGeometry(.17, .17), glintMat);
-      glint.position.set(b.x, b.y, b.z);
+      const glint = new THREE.Mesh(new THREE.PlaneGeometry(.115, .115), glintMat);
       glint.renderOrder = 6;
       group.add(halo, glint);
 
       updaters.push((t, vis, reduced) => {
         const flutter = reduced ? .5 : .32 + .68 * (.5 + .5 * Math.sin(t * 3.4 + b.phase));
         const bob = reduced ? 0 : Math.sin(t * 1.9 + b.phase) * .026;
-        halo.position.y = b.y + bob;
-        glint.position.y = b.y + bob;
+        const z = surfaceZ(b.x, b.y);
+        halo.position.set(b.x, b.y + bob, z + .015);
+        glint.position.set(b.x, b.y + bob, z + .022);
         glint.rotation.z = reduced ? 0 : Math.sin(t * 1.4 + b.phase) * .25;
-        haloMat.opacity = (.24 + flutter * .32) * vis;
-        glintMat.opacity = (.34 + flutter * .54) * vis;
+        haloMat.opacity = (.06 + flutter * .15) * vis;
+        glintMat.opacity = (.17 + flutter * .37) * vis;
         glint.scale.setScalar(.74 + flutter * .42);
       });
     }
@@ -567,6 +583,7 @@ export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
     group.add(sealGlint);
     updaters.push((t, vis, reduced) => {
       const pulse = reduced ? .45 : .32 + .42 * (.5 + .5 * Math.sin(t * 2.4));
+      sealGlint.position.z = surfaceZ(sealGlint.position.x, sealGlint.position.y) + .022;
       sealGlintMat.opacity = pulse * vis;
       sealGlint.scale.setScalar(.78 + pulse * .34);
     });
@@ -593,26 +610,25 @@ export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
       });
     }
   } else if (slug === "teddy-birthday") {
-    const flameTex = flameSprite();
     const starTex = starSprite();
-
-    // Crisp, tiny strawberry-cupcake candle flame ONLY at the wick tip — zero wash/stain on teddy's cheek!
-    const wickX = .162;
-    const wickY = .017;
+    // Wick tip is pixel (423, 527) on the 768 × 1024 print. Place the pivot
+    // at the base of the flame so flicker never separates it from the wick.
+    const wickX = .15844, wickY = -.06094;
     const flameMat = new THREE.MeshBasicMaterial({
-      map: flameTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .66,
+      map: cupcakeFlame(), transparent: true, depthWrite: false,
     });
-    const flame = new THREE.Mesh(new THREE.PlaneGeometry(.085, .145), flameMat);
-    flame.position.set(wickX, wickY + .048, .045);
+    const shape = new THREE.PlaneGeometry(.14, .224);
+    shape.translate(0, .224 * (122 / 128 - .5), 0);
+    const flame = new THREE.Mesh(shape, flameMat);
     flame.renderOrder = 6;
     group.add(flame);
 
     updaters.push((t, vis, reduced) => {
       const flick = reduced ? 0 : Math.sin(t * 7.4) * .5 + Math.sin(t * 13.1 + 1.4) * .3 + Math.cos(t * 4.5) * .2;
-      const sway = reduced ? 0 : Math.sin(t * 3.8) * .045;
-      flame.scale.set(1 - flick * .05, 1 + flick * .09, 1);
-      flame.rotation.z = sway;
-      flameMat.opacity = (.60 + flick * .12) * vis;
+      flame.position.set(wickX, wickY, surfaceZ(wickX, wickY) + .012);
+      flame.scale.set(1 - flick * .04, 1 + flick * .066, 1);
+      flame.rotation.z = reduced ? 0 : Math.sin(t * 3.8) * .038;
+      flameMat.opacity = (.94 + flick * .045) * vis;
     });
 
     // Delicate warm star glint on the upper-left highlight of the golden heart balloon
@@ -627,7 +643,7 @@ export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
     updaters.push((t, vis, reduced) => {
       const floatY = reduced ? 0 : Math.sin(t * 1.6) * .022;
       const floatX = reduced ? 0 : Math.cos(t * 1.2) * .014;
-      balloonGlint.position.set(.56 + floatX * .7, .76 + floatY, .062);
+      balloonGlint.position.set(.56 + floatX * .7, .76 + floatY, surfaceZ(.56, .76) + .022);
       const pulse = reduced ? .35 : .28 + .32 * (.5 + .5 * Math.sin(t * 2.3));
       balloonGlintMat.opacity = pulse * vis;
       balloonGlint.scale.setScalar(.78 + pulse * .45);
@@ -643,15 +659,16 @@ export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
       const ember = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
       ember.renderOrder = 6;
       group.add(ember);
-      const baseX = i < 6 ? wickX + (i % 3 - 1) * .20 + Math.sin(i * 1.9) * .08 : -.62 + ((i - 6) / 3) * 1.38;
+      // Keep the eyes, muzzle and the space above the wick clear.
+      const baseX = i % 2 === 0 ? -.68 - (i % 5) * .082 : .46 + (i % 5) * .107;
       const speed = .10 + (i % 4) * .025;
       const offset = i * .21;
       const emberZ = .028 + (i % 4) * .040;
       updaters.push((t, vis, reduced) => {
         if (reduced) { mat.opacity = 0; return; }
         const p = (t * speed + offset) % 1;
-        const startY = i < 6 ? wickY + .06 : -.55;
-        ember.position.set(baseX + Math.sin(p * Math.PI * 2 + i) * .075, startY + p * (i < 6 ? .82 : 1.38), emberZ);
+        const startY = i < 6 ? wickY - .19 : -.65;
+        ember.position.set(baseX + Math.sin(p * Math.PI * 2 + i) * .046, startY + p * (i < 6 ? .82 : 1.38), emberZ);
         const fade = Math.sin(p * Math.PI);
         const twinkle = .62 + .38 * Math.sin(t * 6.0 + i * 2.1);
         mat.opacity = fade * twinkle * .78 * vis;
@@ -682,6 +699,8 @@ export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
 
     updaters.push((t, vis, reduced) => {
       const crackle = reduced ? 0 : Math.sin(t * 11.5) * .4 + Math.sin(t * 19.3 + 1.1) * .35 + Math.cos(t * 7.2) * .25;
+      spCore.position.z = surfaceZ(spX, spY) + .024;
+      spHalo.position.z = spCore.position.z - .006;
       spCore.scale.setScalar(.88 + crackle * .26);
       spCore.rotation.z = reduced ? 0 : t * .62;
       spCoreMat.opacity = (.82 + crackle * .18) * vis;
@@ -757,6 +776,7 @@ export function createCoverLivingFX(slug: TemplateSlug): CoverLivingFX {
       group.add(mesh);
       updaters.push((t, vis, reduced) => {
         const pulse = reduced ? .4 : .25 + .55 * (.5 + .5 * Math.sin(t * 2.6 + g.phase));
+        mesh.position.z = surfaceZ(g.x, g.y) + .024;
         mat.opacity = pulse * vis;
         mesh.scale.setScalar(.72 + pulse * .45);
       });
