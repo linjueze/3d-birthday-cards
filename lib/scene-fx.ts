@@ -24,21 +24,8 @@ function glowSprite() {
   });
 }
 
-function cupcakeFlame() {
-  return makeCanvas(128, (ctx) => {
-    // Lean away from the muzzle. A warm rim stays visible over the light fur.
-    const edge = ctx.createLinearGradient(0, 8, 0, 122);
-    edge.addColorStop(0, "#ffb32a");
-    edge.addColorStop(.52, "#ff8b16");
-    edge.addColorStop(.86, "#ffcb49");
-    edge.addColorStop(1, "#fff0b2");
-    ctx.fillStyle = edge;
-    ctx.fill(new Path2D("M64 122 C5 111 25 69 62 41 Q88 21 87 6 C98 43 145 106 64 122Z"));
-    ctx.fillStyle = "#ffed8a";
-    ctx.fill(new Path2D("M64 121 C16 104 50 70 82 37 C91 55 121 109 64 121Z"));
-    ctx.fillStyle = "#fffef2";
-    ctx.fill(new Path2D("M64 121 C35 110 60 81 74 66 C87 91 93 112 64 121Z"));
-  });
+function candleFlicker(t: number, phase: number) {
+  return Math.sin(t * 7.2 + phase) * .5 + Math.sin(t * 13.4 + phase * 1.9) * .3 + Math.cos(t * 4.3 + phase) * .2;
 }
 
 function flameSprite() {
@@ -307,7 +294,7 @@ export function createCoverLivingFX(slug: TemplateSlug, surfaceZ: (x: number, y:
       group.add(halo, flame);
 
       updaters.push((t, vis, reduced) => {
-        const flick = reduced ? 0 : Math.sin(t * 7.2 + c.phase) * .5 + Math.sin(t * 13.4 + c.phase * 1.9) * .3 + Math.cos(t * 4.3 + c.phase) * .2;
+        const flick = reduced ? 0 : candleFlicker(t, c.phase);
         const sway = reduced ? 0 : Math.sin(t * 3.7 + c.phase) * .055;
         flame.scale.set(1 - flick * .06, 1 + flick * .12, 1);
         flame.rotation.z = sway;
@@ -514,19 +501,20 @@ export function createCoverLivingFX(slug: TemplateSlug, surfaceZ: (x: number, y:
     const glowTex = glowSprite();
     const starTex = starSprite();
 
-    // 11 multi-Z 3D tumbling sakura petals drifting across foreground parallax planes (z: 0.028..0.165)
-    for (let i = 0; i < 11; i++) {
+    // Sparse petals leave the pale ink and envelope folds readable.
+    const petalCount = 7;
+    for (let i = 0; i < petalCount; i++) {
       const mat = new THREE.MeshBasicMaterial({
         map: petalTex, transparent: true, depthWrite: false, opacity: 0, side: THREE.DoubleSide,
       });
-      const size = .13 + (i % 4) * .034;
+      const size = .12 + (i % 4) * .026;
       const petal = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
       petal.renderOrder = 6;
       group.add(petal);
-      const startX = -.86 + (i / 10) * 1.48;
+      const startX = -.86 + (i / (petalCount - 1)) * 1.48;
       const speed = .058 + (i % 4) * .016;
       const offset = i * .13;
-      const petalZ = .028 + (i % 4) * .042;
+      const petalZ = .028 + (i % 4) * .021;
       updaters.push((t, vis, reduced) => {
         if (reduced) { mat.opacity = 0; return; }
         const p = (t * speed + offset) % 1;
@@ -614,21 +602,33 @@ export function createCoverLivingFX(slug: TemplateSlug, surfaceZ: (x: number, y:
     // Wick tip is pixel (423, 527) on the 768 × 1024 print. Place the pivot
     // at the base of the flame so flicker never separates it from the wick.
     const wickX = .15844, wickY = -.06094;
-    const flameMat = new THREE.MeshBasicMaterial({
-      map: cupcakeFlame(), transparent: true, depthWrite: false,
+    // Reuse the cake's translucent flame and glow. Pivot at the bottom of
+    // the Bézier flame, keeping the halo on the candle side of the cheek.
+    const haloMat = new THREE.MeshBasicMaterial({
+      map: glowSprite(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });
-    const shape = new THREE.PlaneGeometry(.14, .224);
-    shape.translate(0, .224 * (122 / 128 - .5), 0);
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(.37, .37), haloMat);
+    halo.renderOrder = 5;
+    const flameMat = new THREE.MeshBasicMaterial({
+      map: flameSprite(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const height = .34;
+    const shape = new THREE.PlaneGeometry(.27, height);
+    shape.translate(0, height * (.72 + 12 / 128 - .5), 0);
     const flame = new THREE.Mesh(shape, flameMat);
     flame.renderOrder = 6;
-    group.add(flame);
+    group.add(halo, flame);
 
     updaters.push((t, vis, reduced) => {
-      const flick = reduced ? 0 : Math.sin(t * 7.4) * .5 + Math.sin(t * 13.1 + 1.4) * .3 + Math.cos(t * 4.5) * .2;
-      flame.position.set(wickX, wickY, surfaceZ(wickX, wickY) + .012);
-      flame.scale.set(1 - flick * .04, 1 + flick * .066, 1);
-      flame.rotation.z = reduced ? 0 : Math.sin(t * 3.8) * .038;
-      flameMat.opacity = (.94 + flick * .045) * vis;
+      const flick = reduced ? 0 : candleFlicker(t, 0);
+      const z = surfaceZ(wickX, wickY);
+      flame.position.set(wickX, wickY, z + .012);
+      flame.scale.set(1 - flick * .06, 1 + flick * .12, 1);
+      flame.rotation.z = -.055 + (reduced ? 0 : Math.sin(t * 3.7) * .055);
+      flameMat.opacity = (.62 + flick * .12) * vis;
+      halo.position.set(wickX + .01, wickY + .068, z + .009);
+      halo.scale.setScalar(1 + flick * .09);
+      haloMat.opacity = (.22 + flick * .06) * vis;
     });
 
     // Delicate warm star glint on the upper-left highlight of the golden heart balloon
@@ -685,7 +685,7 @@ export function createCoverLivingFX(slug: TemplateSlug, surfaceZ: (x: number, y:
     const spHaloMat = new THREE.MeshBasicMaterial({
       map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .60,
     });
-    const spHalo = new THREE.Mesh(new THREE.PlaneGeometry(.58, .58), spHaloMat);
+    const spHalo = new THREE.Mesh(new THREE.PlaneGeometry(.46, .46), spHaloMat);
     spHalo.position.set(spX, spY, .042);
     spHalo.renderOrder = 5;
 
@@ -705,7 +705,7 @@ export function createCoverLivingFX(slug: TemplateSlug, surfaceZ: (x: number, y:
       spCore.rotation.z = reduced ? 0 : t * .62;
       spCoreMat.opacity = (.82 + crackle * .18) * vis;
       spHalo.scale.setScalar(.96 + crackle * .16);
-      spHaloMat.opacity = (.46 + crackle * .16) * vis;
+      spHaloMat.opacity = (.31 + crackle * .1) * vis;
     });
 
     // 14 multi-Z 3D arching golden sparks bursting outward in real 3D trajectories around the sparkler tip!
@@ -720,7 +720,7 @@ export function createCoverLivingFX(slug: TemplateSlug, surfaceZ: (x: number, y:
       const angle = (i / 14) * Math.PI * 2 + .22;
       const speed = .50 + (i % 4) * .14;
       const offset = i * .17;
-      const zArc = .045 + (i % 4) * .034;
+      const zArc = .012 + (i % 4) * .018;
       updaters.push((t, vis, reduced) => {
         if (reduced) { mat.opacity = 0; return; }
         const p = (t * speed + offset) % 1;
@@ -728,7 +728,7 @@ export function createCoverLivingFX(slug: TemplateSlug, surfaceZ: (x: number, y:
         spark.position.set(
           spX + Math.cos(angle) * r,
           spY + Math.sin(angle) * r - p * p * .11,
-          zArc + Math.sin(p * Math.PI) * .045,
+          spCore.position.z + p * zArc + Math.sin(p * Math.PI) * .035,
         );
         const fade = Math.sin(p * Math.PI);
         mat.opacity = fade * .90 * vis;
@@ -756,7 +756,7 @@ export function createCoverLivingFX(slug: TemplateSlug, surfaceZ: (x: number, y:
         const y = -.18 + p * 1.02;
         wisp.position.set(x, y, wispZ + p * .03);
         const fade = Math.sin(p * Math.PI);
-        mat.opacity = fade * (isStar ? .74 : .36) * vis;
+        mat.opacity = fade * (isStar ? .58 : .21) * vis;
         wisp.scale.setScalar(isStar ? (.72 + fade * .42) : (.75 + p * .72));
       });
     }

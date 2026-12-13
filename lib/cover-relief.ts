@@ -3,6 +3,22 @@ import type { TemplateSlug } from "./cards";
 
 type SculptedCover = "teddy-birthday" | "sakura-mail" | "atelier-tea";
 
+// Use the same contour for the balloon's paper emboss and its gold leaf.
+const heartBalloon = "M520 425 C497 397 474 369 474 340 C474 290 528 276 555 321 C602 295 639 346 599 388 Q571 414 520 425Z";
+
+export function balloonFoil(foil: HTMLCanvasElement, base: HTMLCanvasElement) {
+  const layer = document.createElement("canvas");
+  layer.width = foil.width;
+  layer.height = foil.height;
+  const ctx = layer.getContext("2d")!;
+  ctx.drawImage(foil, 0, 0);
+  ctx.scale(layer.width / 768, layer.height / 1024);
+  ctx.clip(new Path2D(heartBalloon));
+  ctx.globalAlpha = .54;
+  ctx.drawImage(base, 0, 0, 768, 1024);
+  return layer;
+}
+
 // Paint broad volumes in the original 768 × 1024 artwork coordinates. Unlike
 // luminance, these heights keep dark details (eyes, wax and berries) raised.
 function paintVolumes(ctx: CanvasRenderingContext2D, slug: SculptedCover) {
@@ -53,7 +69,7 @@ function paintVolumes(ctx: CanvasRenderingContext2D, slug: SculptedCover) {
     cutout("M412 594 L416 521 L430 521 L428 594 Z", 217);
     dome(423, 528, 20, 46, 201, 122);
     // Keep the balloon smooth at the join of the two lobes.
-    cutout("M517 423 C434 344 485 256 555 319 C630 290 661 382 517 423 Z", 43);
+    cutout(heartBalloon, 43);
     dome(520, 353, 45, 61, 113, 31, -.36);
     dome(565, 359, 53, 41, 111, 32, -.48);
   } else if (slug === "sakura-mail") {
@@ -98,7 +114,7 @@ function paintVolumes(ctx: CanvasRenderingContext2D, slug: SculptedCover) {
 
 // All printed layers share a single surface. Lifting only the translucent
 // ink would reveal a second, flat copy of the illustration when tilted.
-export function sculptCover(slug: SculptedCover, source: HTMLCanvasElement, width: number, height: number) {
+export function sculptCover(slug: SculptedCover, source: HTMLCanvasElement, width: number, height: number, lift: number) {
   const cols = 144, rows = 192, stride = cols + 1;
   const geometry = new THREE.PlaneGeometry(width, height, cols, rows);
   const position = geometry.getAttribute("position");
@@ -122,7 +138,10 @@ export function sculptCover(slug: SculptedCover, source: HTMLCanvasElement, widt
     const frame = THREE.MathUtils.smoothstep(arch, -4, 6) *
       THREE.MathUtils.smoothstep(Math.min(x, 768 - x, y, 1024 - y), 0, 20);
     const mass = mask[i * 4] * mask[i * 4 + 3] / 65025;
-    heights[i] = .034 * frame + .174 * mass + detail[i * 4] / 255 * .027;
+    // Match the classic covers' shallow emboss. The broad shapes fill holes
+    // in the height print (white porcelain, pale envelopes and the wick).
+    const ink = detail[i * 4] / 255;
+    heights[i] = lift * (.22 * frame + .83 * mass + .34 * ink);
   }
   // Round paper edges before computing normals so glancing light doesn't
   // turn fine ink strokes into jagged peaks.
@@ -146,13 +165,35 @@ export function sculptCover(slug: SculptedCover, source: HTMLCanvasElement, widt
     const col = i % stride;
     const near = col >= 1 ? heights[i - 1 - stride] ?? z : z;
     const far = col >= 2 ? heights[i - 2 - stride * 3] ?? z : z;
-    const shade = Math.min(.25, Math.max(0, near - z) * 2.4 + Math.max(0, far - z) * 1.3);
+    const shade = Math.min(.14, Math.max(0, near - z) * 3.2 + Math.max(0, far - z) * 2.3);
     color.setXYZ(i, 1 - shade, 1 - shade * 1.1, 1 - shade * 1.22);
   }
   geometry.setAttribute("color", color);
+  // Preserve the shared silhouette, but soften the slope for the foil.
+  // A continuous highlight should travel across the gold like the classic
+  // covers, with just enough curvature to retain the engraved details.
   geometry.computeVertexNormals();
+  const foilGeometry = geometry.clone();
+  const normal = foilGeometry.getAttribute("normal");
+  const gold = foilGeometry.getAttribute("color");
+  for (let i = 0; i < normal.count; i++) {
+    normal.setXYZ(i, normal.getX(i) * .32, normal.getY(i) * .32, normal.getZ(i));
+    // Only the gold leaf catches this extra light. Leave its alpha and the
+    // underlying watercolour intact so the wing veins stay visible.
+    const x = (i % stride) * 768 / cols, y = Math.floor(i / stride) * 1024 / rows;
+    const balloon = slug === "teddy-birthday" && x > 464 && x < 628 && y > 282 && y < 432;
+    const wings = slug === "sakura-mail" && (
+      (x > 484 && x < 622 && y > 279 && y < 393) ||
+      (x > 374 && x < 462 && y > 352 && y < 432)
+    );
+    if (balloon || wings) {
+      const gain = balloon ? 1.75 : 1.52;
+      gold.setXYZ(i, gold.getX(i) * gain, gold.getY(i) * gain, gold.getZ(i) * gain);
+    }
+  }
+  foilGeometry.normalizeNormals();
   function depth(x: number, y: number) {
     return heights[Math.round((.5 - y / height) * rows) * stride + Math.round((.5 + x / width) * cols)];
   }
-  return { geometry, depth };
+  return { geometry, foilGeometry, depth };
 }

@@ -6,7 +6,7 @@ import {
 } from "./art";
 import { TEMPLATES, WAX_OPTIONS, type CardDraft, type PaperId, type TemplateSlug, type WaxId } from "./cards";
 import { createCoverLivingFX, createFoilSheen } from "./scene-fx";
-import { sculptCover } from "./cover-relief";
+import { balloonFoil, sculptCover } from "./cover-relief";
 
 export const CARD_WIDTH = 3.12;
 export const CARD_HEIGHT = 4.16;
@@ -244,7 +244,7 @@ export function buildBook(
 
   const isDarkCover = slug === "starry-wish" || slug === "confetti-atelier";
   const isSculptedTrio = slug === "atelier-tea" || slug === "teddy-birthday" || slug === "sakura-mail";
-  const baseFoilEnv = isDarkCover ? 1.05 : isSculptedTrio ? .78 : .58;
+  const baseFoilEnv = isDarkCover ? 1.05 : .58;
 
   // Frame 0: Paint the inline 240x320 NEW illustrated cover (or cached full-res base.webp) immediately —
   // matte cotton paper stays free of envMap glare so light cream covers keep 100% rich illustration contrast!
@@ -261,13 +261,14 @@ export function buildBook(
     opacity: 0,
   });
   const relief = studioMaterial({
-    map: imageTexture(artwork.illustration), normalMap: reliefNormal, normalScale: new THREE.Vector2(isSculptedTrio ? .88 : .64, isSculptedTrio ? .88 : .64),
+    map: imageTexture(artwork.illustration), normalMap: reliefNormal, normalScale: new THREE.Vector2(.64, .64),
     transparent: true, depthWrite: false, alphaTest: .025,
-    clearcoat: isSculptedTrio ? .28 : .16, clearcoatRoughness: isSculptedTrio ? .44 : .58, roughness: isSculptedTrio ? .66 : .75,
+    clearcoat: .16, clearcoatRoughness: .58, roughness: .75,
   });
   const foil = studioMaterial({
     map: imageTexture(artwork.foil), normalMap: reliefNormal, normalScale: new THREE.Vector2(.68, .68),
     transparent: true, depthWrite: false, alphaTest: .035,
+    opacity: isSculptedTrio ? .84 : 1,
     clearcoat: .68, clearcoatRoughness: .22,
     roughness: .30, metalness: .66,
     envMap: metalEnv ?? null, envMapIntensity: baseFoilEnv,
@@ -313,26 +314,26 @@ export function buildBook(
       fullBaseApplied = true;
       replaceMap(exterior, replacement.base);
       replaceMap(relief, replacement.illustration);
-      replaceMap(foil, replacement.foil);
+      replaceMap(foil, slug === "teddy-birthday" ? balloonFoil(replacement.foil, replacement.base) : replacement.foil);
       foilSheen.setMap(foil.map!);
       if (replacement.height !== artwork.height) {
         reliefNormal?.dispose();
         reliefDispTex?.dispose();
         reliefShadowMat.map?.dispose();
 
-        reliefNormal = heightNormal(replacement.height, isSculptedTrio ? 1.28 : .92);
+        reliefNormal = heightNormal(replacement.height, .92);
         relief.normalMap = foil.normalMap = reliefNormal;
         if (isSculptedTrio) {
-          const surface = sculptCover(slug, replacement.height, CARD_WIDTH, CARD_HEIGHT);
+          const surface = sculptCover(slug, replacement.height, CARD_WIDTH, CARD_HEIGHT, RELIEF_DISP_SCALE);
           surfaceDepth = surface.depth;
           for (const layer of [panel, illustration, gilding, foilSheen.mesh]) {
             layer.geometry.dispose();
-            layer.geometry = surface.geometry;
+            layer.geometry = layer === gilding ? surface.foilGeometry : surface.geometry;
           }
           exterior.vertexColors = relief.vertexColors = foil.vertexColors = true;
           exterior.needsUpdate = true;
           reliefShadow.visible = false;
-          scoreLine.position.z = CARD_DEPTH / 2 + .037;
+          scoreLine.position.z = CARD_DEPTH / 2 + surface.depth(scoreLine.position.x - HALF_CARD, 0) + .0025;
         } else {
           const sculpted = buildReliefDisplacement(replacement.height, replacement.illustration, slug);
           reliefDispTex = sculpted.displacement;
@@ -363,6 +364,8 @@ export function buildBook(
   const themedDraft = { ...draft, template: slug };
   let currentSpotDim = 1;
   const basePaperTint = new THREE.Color("#ffffff");
+  // The watercolour scans already include warm paper and a visible grain.
+  if (isSculptedTrio) basePaperTint.setRGB(1.13, 1.145, 1.16);
   const recededTint = new THREE.Color("#faf4ec");
 
   function syncExteriorTint() {
@@ -506,10 +509,15 @@ export function buildBook(
         material.normalMap = maps.normal;
         material.roughnessMap = maps.roughness;
         const inside = material === leftMaterial || material === rightMaterial;
-        const scale = (paper === "watercolor" ? .35 : .22) * (inside ? .45 : 1);
+        const grain = material === exterior && isSculptedTrio ? .62 : 1;
+        const scale = (paper === "watercolor" ? .35 : .22) * (inside ? .45 : grain);
         material.normalScale.set(scale, scale);
         material.roughness = paper === "pearl" ? .60 : .94;
         material.clearcoat = paper === "pearl" ? .31 : .02;
+        if (material === exterior && isSculptedTrio) {
+          // A mirror-smooth clearcoat produces pinpricks along the raised paper.
+          material.clearcoatRoughness = paper === "pearl" ? .34 : .58;
+        }
         material.needsUpdate = true;
       }
       syncExteriorTint();
