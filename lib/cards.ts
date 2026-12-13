@@ -55,10 +55,10 @@ export const STICKERS = [
 ] as const;
 
 export const WAX_OPTIONS = [
-  { id: "rose", label: "酒红玫瑰", color: "#9f354d", stamp: "#c67185", emissive: "#5e1629", glyph: "✿" },
-  { id: "gold", label: "鎏金星月", color: "#b68534", stamp: "#ecd08b", emissive: "#614111", glyph: "✦" },
-  { id: "sage", label: "松绿橄榄", color: "#3d6353", stamp: "#7ea892", emissive: "#1a3328", glyph: "❦" },
-  { id: "cream", label: "奶油爱心", color: "#c98582", stamp: "#f3cbc6", emissive: "#6b3838", glyph: "♥" },
+  { id: "rose", label: "酒红玫瑰", color: "#9f354d", stamp: "#c67185", emissive: "#5e1629" },
+  { id: "gold", label: "鎏金星月", color: "#b68534", stamp: "#ecd08b", emissive: "#614111" },
+  { id: "sage", label: "松绿橄榄", color: "#3d6353", stamp: "#7ea892", emissive: "#1a3328" },
+  { id: "cream", label: "奶油爱心", color: "#c98582", stamp: "#f3cbc6", emissive: "#6b3838" },
 ] as const;
 
 export type WaxId = typeof WAX_OPTIONS[number]["id"];

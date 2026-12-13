@@ -506,7 +506,9 @@ export function createStage(
       const envelopeView = (ENVELOPE_WIDTH + .44) / aspect;
       const baseSize = mobile && mode !== "gallery" ? Math.max(5.40, 3.85 / aspect) : resolution(aspect);
       const openFit = Math.max(baseSize, wideBook);
-      const envFit = showEnvelope ? Math.max(baseSize, envelopeView, breaking || packaging ? 7.25 : 0) : baseSize;
+      // The send drawer leaves a short preview on phones. Fit the sealed envelope to that space.
+      const sealPreview = mode === "pack" && envelopePhase === "sealed" && width < 500;
+      const envFit = Math.max(sealPreview ? 3.96 : baseSize, envelopeView, breaking || packaging ? 7.25 : 0);
       const desiredSize = showEnvelope ? envFit : mix(baseSize, openFit, open);
       cameraSize = !cameraSize || initial || reducedMotion ? desiredSize : damp(cameraSize, desiredSize, 10, dt);
       clampPan(requestedZoom);
@@ -635,10 +637,10 @@ export function createStage(
           onWaxAnchor(wx, wy);
         }
       }
-      envShadow.position.x = .16;
+      envShadow.position.x = .035;
       envShadow.position.y = positionY - 1.59;
-      envShadow.scale.set(ENVELOPE_WIDTH * 1.28 * envelopeScale, .75, 1);
-      envShadow.material.opacity = .44 * (1 - (breaking ? span(time, 1.56, 2.26) : 0));
+      envShadow.scale.set(ENVELOPE_WIDTH * 1.05 * envelopeScale, .58, 1);
+      envShadow.material.opacity = .28 * (1 - (breaking ? span(time, 1.56, 2.26) : 0));
     }
 
     if (visible) {

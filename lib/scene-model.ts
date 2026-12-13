@@ -840,9 +840,6 @@ export function buildEnvelope(paper: ScenePaperMaps, metalEnv?: THREE.Texture) {
   const waxSpot = new THREE.Group();
   waxSpot.position.set(0, -flapHeight + .01, .035);
   flap.add(waxSpot);
-  const contact = createShadow();
-  contact.position.set(.032, -.072, -.022);
-  waxSpot.add(contact);
   const waxMaterial = studioMaterial({ color: "#9f354d", roughness: .34, clearcoat: .94, clearcoatRoughness: .24, metalness: .08, envMap: metalEnv ?? null, envMapIntensity: .70 });
   const crackedWax = waxMaterial.clone();
   const lip = waxMaterial.clone();
@@ -905,9 +902,6 @@ export function buildEnvelope(paper: ScenePaperMaps, metalEnv?: THREE.Texture) {
     const waxRadius = (.095 + .305 * waxProgress) * dropBounce;
     molten.scale.set(waxRadius * (1 + waxProgress * .13), waxRadius, .025 + .065 * waxProgress);
     molten.position.z = -.006 + .073 * waxProgress;
-    contact.visible = (molten.visible || sealed > 0) && fracture < .6;
-    contact.scale.setScalar(sealed > 0 ? 1.32 : waxRadius * 2.9);
-    contact.material.opacity = .94 * (1 - THREE.MathUtils.smoothstep(fracture, 0, .6));
     crackedWax.opacity = crackedStamp.opacity = lip.opacity = 1 - THREE.MathUtils.smoothstep(fracture, .50, 1);
     fragments.forEach((fragment, index) => {
       const direction = index === 0 ? -1 : 1;

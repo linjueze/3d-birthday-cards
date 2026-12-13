@@ -7,6 +7,7 @@ import { TEMPLATES, WAX_OPTIONS, type TemplateSlug } from "@/lib/cards";
 import { createStage, FALLBACK_TIMINGS, GALLERY_SLOTS, galleryOffset, isGallerySlotHidden, MAX_ZOOM, MIN_ZOOM, type SceneHit, type SceneProps, type SceneStage } from "@/lib/scene-stage";
 import { playCardWhooshSound, playZoomDetentSound } from "@/lib/sfx";
 import "@/lib/scene-fallback.css";
+import { WaxIcon } from "./Thumbnails";
 
 type ActiveGesture = {
   id: number;
@@ -131,7 +132,10 @@ function Fallback({ draft, mode, envelope, open, focusMessage, sealProgress, sel
           <div className="scene-envelope-pocket" />
           <div className="scene-envelope-flap"><PaintedCanvas image={linerArt()} /></div>
           {envelope === "sealed" || envelope === "breaking" ? (
-            <div className="scene-envelope-stamp"><span>{waxPreset.glyph}</span><span>{waxPreset.glyph}</span></div>
+            <div className="scene-envelope-stamp">
+              <span><WaxIcon id={waxPreset.id} /></span>
+              <span><WaxIcon id={waxPreset.id} /></span>
+            </div>
           ) : (
             <div className="scene-envelope-molten" style={{ "--seal-progress": envelope === "unsealed" ? Math.max(.26, sealProgress ?? 0) : (sealProgress ?? 0) } as CSSProperties} />
           )}

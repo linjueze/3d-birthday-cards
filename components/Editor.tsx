@@ -12,7 +12,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Poin
 import { flushSync } from "react-dom";
 import CardScene from "@/components/CardScene";
 import { Brand, copyText, playPaperOpenSound, previewNoteKey, Stars, useMusic, useToast } from "@/components/Shared";
-import { CardThumb, StickerThumb } from "@/components/Thumbnails";
+import { CardThumb, StickerThumb, WaxIcon } from "@/components/Thumbnails";
 import { loadCoverArt, STICKER_BASE_SIZE } from "@/lib/art";
 import {
   CUSTOM_NOTE_SAMPLES, defaultDraft, FONT_OPTIONS, INK_OPTIONS, isTemplateSlug, MUSIC_PRESETS,
@@ -128,6 +128,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
   const sealSound = useRef<ReturnType<typeof startWaxHoldSound> | null>(null);
   const sending = useRef(false);
   const theme = TEMPLATES.find(({ slug }) => slug === draft.template) ?? TEMPLATES[0];
+  const wax = WAX_OPTIONS.find(({ id }) => id === draft.wax) ?? WAX_OPTIONS[0];
   const activeSticker = draft.stickers.find(({ id }) => id === selectedSticker);
   const nextPanel = pack !== "none" ? (pack === "sealed" ? "pack" : null) : preview ? null : drawer;
 
@@ -547,7 +548,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
               <circle cx="37" cy="37" r="33" className="seal-track" />
               <circle cx="37" cy="37" r="33" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress} className="seal-progress" />
             </svg>
-            {progress === 0 && <Stamp size={20} strokeWidth={1.55} />}
+            {progress === 0 && <WaxIcon id={wax.id} />}
           </button>}
         </div>
         <div className="stage-caption">
@@ -585,11 +586,11 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
                     key={option.id}
                     type="button"
                     role="radio"
-                    aria-checked={(draft.wax ?? "rose") === option.id}
+                    aria-checked={wax.id === option.id}
                     className="wax-option"
                     onClick={() => { edit({ wax: option.id }); playWaxDropSound(); }}
                   >
-                    <i style={{ backgroundColor: option.color, color: option.stamp }}>{option.glyph}</i>
+                    <i style={{ backgroundColor: option.color, color: option.stamp }}><WaxIcon id={option.id} /></i>
                     <span>{option.label}</span>
                   </button>
                 ))}
