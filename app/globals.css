@@ -425,7 +425,7 @@ button:disabled { cursor: default; }
 .wax-option[aria-checked=true] { background: #f8eeec; border-color: #c89ca0; color: #642c39; font-weight: 600; }
 
 .editor-shell[data-pack=unsealed] .editor-artwork { container-type: size; }
-.seal-target { width: 74px; height: 74px; display: grid; place-items: center; position: absolute; left: var(--wax-x, 50%); top: var(--wax-y, calc(50% + min(4.02cqh, 4.39cqw))); transform: translate(-50%,-50%); z-index: 3; padding: 0; border-radius: 50%; color: #fff4e7; background: transparent; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.seal-target { width: 74px; height: 74px; display: grid; place-items: center; position: absolute; left: var(--wax-x, 50%); top: var(--wax-y, calc(50% + min(4.02cqh, 4.39cqw))); transform: translate(-50%,-50%); z-index: 3; padding: 0; border-radius: 50%; color: #963f54; background: transparent; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .seal-target svg:first-child { position: absolute; inset: 0; transform: rotate(-90deg); pointer-events: none; }
 .seal-target .lucide-stamp { pointer-events: none; }
 .seal-target circle { fill: none; stroke-width: 2; }

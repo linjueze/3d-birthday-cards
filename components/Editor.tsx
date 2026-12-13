@@ -548,7 +548,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
               <circle cx="37" cy="37" r="33" className="seal-track" />
               <circle cx="37" cy="37" r="33" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress} className="seal-progress" />
             </svg>
-            {progress === 0 && <Stamp size={20} strokeWidth={1.55} color={wax.id === "cream" || wax.id === "gold" ? "#963f54" : "currentColor"} aria-hidden="true" />}
+            {progress === 0 && <Stamp size={20} strokeWidth={1.55} aria-hidden="true" />}
           </button>}
         </div>
         <div className="stage-caption">
