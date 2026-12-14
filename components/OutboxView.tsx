@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { TEMPLATES } from "@/lib/cards";
 import { playConfirmSound, playSoftNudgeSound, playStickerPeelSound } from "@/lib/sfx";
-import { deleteLocalOutboxItem, loadLocalOutbox, withBasePath, type LocalOutboxItem } from "@/lib/share-codec";
+import { deleteLocalOutboxItem, loadLocalOutbox, senderPreviewPath, withBasePath, type LocalOutboxItem } from "@/lib/share-codec";
 import { Brand, copyText, useToast } from "./Shared";
 import styles from "./OutboxView.module.css";
 
@@ -124,7 +124,7 @@ export default function OutboxView() {
                     <button type="button" className={`pill pill-outline ${styles.copy}`} aria-label={`复制链接，寄给 ${letter.recipient}`} onClick={() => { void copyLetter(letter.id, letter.sharePath); }}>
                       {copiedId === letter.id ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}<span>{copiedId === letter.id ? "已复制" : "复制链接"}</span>
                     </button>
-                    <Link className={`pill pill-quiet ${styles.previewBtn}`} href={letter.sharePath} target="_blank" rel="noreferrer" aria-label={`打开预览，寄给 ${letter.recipient}`} title="打开预览">
+                    <Link className={`pill pill-quiet ${styles.previewBtn}`} href={senderPreviewPath(letter.sharePath)} target="_blank" rel="noreferrer" aria-label={`打开预览，寄给 ${letter.recipient}`} title="打开预览">
                       <ExternalLink size={15} aria-hidden="true" /><span>预览</span>
                     </Link>
                     <button

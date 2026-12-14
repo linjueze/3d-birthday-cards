@@ -1,12 +1,12 @@
 "use client";
 
-import { AlignLeft, BookHeart, BookOpen, Clock3, Download, LockKeyhole, MailOpen, Maximize2, Minimize2, PenLine, Rotate3D, VolumeX, X } from "lucide-react";
+import { AlignLeft, BookHeart, BookOpen, Clock3, Download, Eye, LockKeyhole, MailOpen, Maximize2, Minimize2, PenLine, Rotate3D, VolumeX, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadCoverBase, loadInsideArt, renderKeepsakeCard, renderVerticalKeepsakeCard } from "@/lib/art";
 import { defaultDraft, type CardDraft } from "@/lib/cards";
 import { playConfirmSound, playUiTickSound } from "@/lib/sfx";
-import { decodeSharedLetter } from "@/lib/share-codec";
+import { decodeSharedLetter, isLocalLetter, letterToken, LOCAL_OUTBOX_KEY } from "@/lib/share-codec";
 import CardScene from "./CardScene";
 import { Brand, playPaperOpenSound, playWaxCrackSound, Stars, useMusic, useToast } from "./Shared";
 import styles from "./LetterReader.module.css";
@@ -29,20 +29,11 @@ const deliveryFormat = new Intl.DateTimeFormat("zh-CN", {
   hourCycle: "h23",
 });
 
-function readTokenFromLocation(): string {
-  const search = new URLSearchParams(window.location.search);
-  const fromQuery = search.get("c");
-  if (fromQuery) return fromQuery;
-  const hash = window.location.hash.replace(/^#/, "");
-  if (hash.startsWith("c=")) return decodeURIComponent(hash.slice(2));
-  const hashParams = new URLSearchParams(hash);
-  return hashParams.get("c") || "";
-}
-
 export default function LetterReader() {
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [deliverAt, setDeliverAt] = useState<string | null>(null);
+  const [senderMode, setSenderMode] = useState<"recipient" | "sender" | "preview">("recipient");
   const [now, setNow] = useState(() => Date.now());
   const [scene, setScene] = useState<Scene>("sealed");
   const [draft, setDraft] = useState<CardDraft>(() => defaultDraft());
@@ -62,7 +53,8 @@ export default function LetterReader() {
   useEffect(() => {
     let active = true;
     async function load() {
-      const token = readTokenFromLocation();
+      const url = new URL(window.location.href);
+      const token = letterToken(url);
       if (!token) {
         if (active) {
           setLoadError("这条生日信链接不完整，请向寄件人重新索取。");
@@ -79,6 +71,10 @@ export default function LetterReader() {
       }
       setDraft(decoded.draft);
       setDeliverAt(decoded.deliverAt);
+      if (decoded.deliverAt && Date.parse(decoded.deliverAt) > Date.now() && isLocalLetter(token)) {
+        const preview = new URLSearchParams(url.hash.slice(1)).get("preview") === "1";
+        setSenderMode(preview ? "preview" : "sender");
+      }
       setNow(Date.now());
       setLoadError("");
       setLoaded(true);
@@ -88,7 +84,20 @@ export default function LetterReader() {
   }, []);
 
   const remaining = deliverAt ? Math.max(0, Math.ceil((Date.parse(deliverAt) - now) / 1000)) : 0;
-  const locked = loaded && !loadError && remaining > 0;
+  const locked = loaded && !loadError && remaining > 0 && senderMode !== "preview";
+
+  useEffect(() => {
+    if (senderMode === "recipient" || scene !== "sealed") return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== LOCAL_OUTBOX_KEY) return;
+      if (!isLocalLetter(letterToken(new URL(window.location.href)))) {
+        setNow(Date.now());
+        setSenderMode("recipient");
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [senderMode, scene]);
 
   useEffect(() => {
     if (!locked) return;
@@ -206,7 +215,7 @@ export default function LetterReader() {
         <section className={styles.experience} aria-labelledby="letter-title">
           <div className={styles.title}>
             <h1 id="letter-title">{stageTitle}</h1>
-            <p>{locked ? "一封祝福正在等它的时刻。" : scene === "opened"
+            <p>{senderMode === "preview" ? "寄件人预览 · 不影响收件人的开封时间" : locked ? "一封祝福正在等它的时刻。" : scene === "opened"
               ? "把这份小小的生日心意收好。"
               : "愿这一岁，多一点可爱的惊喜。"}</p>
           </div>
@@ -240,12 +249,19 @@ export default function LetterReader() {
             {!loaded ? (
               <p className={styles.hint} role="status">正在展开你的生日信…</p>
             ) : locked ? (
-              <div className={styles.countdown} aria-label="距离送达">
-                <span className={styles.lockIcon}><LockKeyhole size={17} aria-hidden="true" /></span>
-                <div>
-                  <p className={styles.countdownDate}>将在 {deliveryFormat.format(new Date(deliverAt!))} 开启</p>
-                  <time className={styles.counter} dateTime={`PT${remaining}S`}>{remainingLabel(remaining)}</time>
+              <div className={styles.controls}>
+                <div className={styles.countdown} aria-label="距离送达">
+                  <span className={styles.lockIcon}><LockKeyhole size={17} aria-hidden="true" /></span>
+                  <div>
+                    <p className={styles.countdownDate}>将在 {deliveryFormat.format(new Date(deliverAt!))} 开启</p>
+                    <time className={styles.counter} dateTime={`PT${remaining}S`}>{remainingLabel(remaining)}</time>
+                  </div>
                 </div>
+                {senderMode === "sender" && (
+                  <button type="button" className="pill pill-primary" onClick={() => setSenderMode("preview")}>
+                    <Eye size={16} aria-hidden="true" /> 寄件人预览
+                  </button>
+                )}
               </div>
             ) : scene === "sealed" ? (
               <button type="button" className={`pill pill-primary ${styles.openButton}`} disabled={!canBreak} onClick={breakSeal}>

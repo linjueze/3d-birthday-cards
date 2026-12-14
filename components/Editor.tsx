@@ -29,7 +29,7 @@ import {
 } from "@/lib/sfx";
 import {
   clearEditorDraft, encodeSharedLetter, isValidAudioUrl, loadEditorDraft, MAX_CUSTOM_NOTES_LENGTH,
-  MAX_MOTTO_LENGTH, MAX_MUSIC_URL_LENGTH, saveEditorDraft, saveLocalOutboxItem, withBasePath,
+  MAX_MOTTO_LENGTH, MAX_MUSIC_URL_LENGTH, saveEditorDraft, saveLocalOutboxItem, senderPreviewPath, withBasePath,
 } from "@/lib/share-codec";
 
 const tools = [
@@ -84,7 +84,7 @@ function deliveryDate(delivery: Delivery, birthday: string, scheduled: string): 
 }
 
 type SentShare = {
-  id: string;
+  savedLocally: boolean;
   recipientPath: string;
   outboxPath: string;
 };
@@ -423,7 +423,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
       const id = makeId();
       const recipientPath = `/l/?c=${encodeURIComponent(token)}`;
       const outboxPath = "/outbox/";
-      saveLocalOutboxItem({
+      const savedLocally = saveLocalOutboxItem({
         id,
         recipient: draft.recipient.trim(),
         template: draft.template,
@@ -434,7 +434,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
       clearEditorDraft();
       setRestoredDraft(false);
       playSendSuccessSound();
-      setSent({ id, recipientPath, outboxPath });
+      setSent({ savedLocally, recipientPath, outboxPath });
     } catch (error) {
       notify(error instanceof Error ? error.message : "暂时无法生成链接，请重试。");
     } finally { sending.current = false; setBusy(false); }
@@ -790,12 +790,16 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
         {sent ? <>
           <div className="send-icon"><PackageCheck size={27} strokeWidth={1.5} /></div>
           <h2>生日信已封好</h2>
-          <p>把这条专属链接发给 {draft.recipient.trim()}，点开就能拆火漆读信。</p>
+          <p>{!sent.savedLocally
+            ? "浏览器未能保存寄件记录，请先复制链接。定时信暂时无法提前预览。"
+            : delivery === "now"
+              ? `把这条专属链接发给 ${draft.recipient.trim()}，点开就能拆火漆读信。`
+              : `${draft.recipient.trim()} 到点后就能拆信，你可以在本机提前预览。`}</p>
           <div className="share-field">
             <label htmlFor="recipient-link">收件人专属链接</label>
             <div><input id="recipient-link" readOnly value={baseUrl + withBasePath(sent.recipientPath)} onFocus={(event) => event.currentTarget.select()} />
               <button type="button" className="icon-btn" aria-label="复制收件人链接" title="复制收件人链接" onClick={() => void copy(sent.recipientPath, "link")}>{copiedKey === "link" ? <Check size={16} /> : <Copy size={16} />}</button>
-              <Link className="icon-btn" href={sent.recipientPath} target="_blank" rel="noreferrer" aria-label="打开预览" title="在新标签预览"><ExternalLink size={16} /></Link></div>
+              <Link className="icon-btn" href={senderPreviewPath(sent.recipientPath)} target="_blank" rel="noreferrer" aria-label="打开预览" title="在新标签预览"><ExternalLink size={16} /></Link></div>
             <button type="button" className="pill pill-primary share-copy-cta" onClick={() => void copyWeChatInvite(sent.recipientPath)}>{copiedKey === "wechat" ? <Check size={16} /> : <MessageSquareShare size={16} />}{copiedKey === "wechat" ? "已复制微信文案" : "复制微信发送文案"}</button>
             <button type="button" className="pill pill-outline share-copy-cta" onClick={() => void copy(sent.recipientPath, "link")}>{copiedKey === "link" ? <Check size={15} /> : <Copy size={15} />}{copiedKey === "link" ? "链接已复制" : "仅复制收件链接"}</button>
           </div>

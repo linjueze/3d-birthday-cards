@@ -474,14 +474,34 @@ export function loadLocalOutbox(): LocalOutboxItem[] {
   }
 }
 
-export function saveLocalOutboxItem(item: LocalOutboxItem): LocalOutboxItem[] {
+export function senderPreviewPath(sharePath: string): string {
+  return sharePath + (sharePath.includes("#") ? "&" : "#") + "preview=1";
+}
+
+export function letterToken(url: URL): string {
+  return url.searchParams.get("c") || new URLSearchParams(url.hash.slice(1)).get("c") || "";
+}
+
+// The preview flag only selects a view. Match the entire letter, including its schedule.
+export function isLocalLetter(token: string): boolean {
+  if (!token) return false;
+  return loadLocalOutbox().some(({ sharePath }) => {
+    try {
+      return letterToken(new URL(sharePath, window.location.origin)) === token;
+    } catch {
+      return false;
+    }
+  });
+}
+
+export function saveLocalOutboxItem(item: LocalOutboxItem): boolean {
   const next = [item, ...loadLocalOutbox().filter((existing) => existing.id !== item.id)].slice(0, 60);
   try {
     localStorage.setItem(LOCAL_OUTBOX_KEY, JSON.stringify(next));
+    return true;
   } catch {
-    // Ignore storage quota errors; share link is already displayed.
+    return false;
   }
-  return next;
 }
 
 export function deleteLocalOutboxItem(id: string): LocalOutboxItem[] {
