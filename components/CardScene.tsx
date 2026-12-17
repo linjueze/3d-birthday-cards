@@ -3,8 +3,8 @@
 import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from "react";
 import { COVER_MANIFEST, COVER_PREVIEW_DATA_URI, coverArt, getInitialCoverBase, insideArt, linerArt, loadCoverBase, loadCoverPreview, loadInsideArt, STICKER_BASE_SIZE, stickerArt } from "@/lib/art";
-import { TEMPLATES, WAX_OPTIONS, type TemplateSlug } from "@/lib/cards";
-import { createStage, FALLBACK_TIMINGS, GALLERY_SLOTS, galleryOffset, isGallerySlotHidden, MAX_ZOOM, MIN_ZOOM, type SceneHit, type SceneProps, type SceneStage } from "@/lib/scene-stage";
+import { isGallerySlotHidden, TEMPLATES, WAX_OPTIONS, type TemplateSlug } from "@/lib/cards";
+import { createStage, FALLBACK_TIMINGS, GALLERY_SLOTS, galleryOffset, MAX_ZOOM, MIN_ZOOM, type SceneHit, type SceneProps, type SceneStage } from "@/lib/scene-stage";
 import { playCardWhooshSound, playZoomDetentSound } from "@/lib/sfx";
 import "@/lib/scene-fallback.css";
 import { WaxIcon } from "./Thumbnails";

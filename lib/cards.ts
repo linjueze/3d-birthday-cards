@@ -8,6 +8,12 @@ export const TEMPLATES = [
   { slug: "atelier-tea", name: "森系茶会", english: "Atelier Tea Party", color: "#e4e9d2", ink: "#51604a", accent: "#b29456", description: "骨瓷花茶、马卡龙与仙女棒莓果塔。" },
 ] as const;
 
+export function isGallerySlotHidden(offset: number) {
+  return offset === 3 || offset === 4;
+}
+
+export const INITIAL_FAN = TEMPLATES.filter((_, index) => !isGallerySlotHidden(index));
+
 export type TemplateSlug = typeof TEMPLATES[number]["slug"];
 
 export function isTemplateSlug(value: unknown): value is TemplateSlug {

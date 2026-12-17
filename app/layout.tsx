@@ -36,9 +36,6 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="zh-CN">
-      <head>
-        <link rel="preload" as="image" href={withBasePath("/assets/cards/candlelight-cake/base.webp?v=4")} fetchPriority="high" />
-      </head>
       <body>{children}</body>
     </html>
   );

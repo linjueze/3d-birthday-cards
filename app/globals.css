@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+@font-face { font-family: "Birthday Serif"; src: url("./fonts/birthday-serif.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Birthday Brush"; src: url("./fonts/birthday-brush.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+
 :root {
   --canvas: #fbfaf9;
   --ink: #1c1917;
@@ -8,7 +11,7 @@
   --accent: #793e4c;
   --accent-deep: #63303d;
   --accent-wash: #f4eae8;
-  --serif: "Noto Serif SC", "Songti SC", SimSun, Georgia, serif;
+  --serif: "Birthday Serif", "Noto Serif SC", "Songti SC", SimSun, Georgia, serif;
   --display: "Cormorant Garamond", "Noto Serif SC", Georgia, serif;
   --ui: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);

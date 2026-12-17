@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { loadCoverArt } from "@/lib/art";
-import { TEMPLATES } from "@/lib/cards";
+import { INITIAL_FAN } from "@/lib/cards";
 import { BrandMark } from "./Shared";
 import styles from "./Entrance.module.css";
 
@@ -21,7 +21,7 @@ export function Entrance({ letter, loaded = true, sceneReady, leaving, setLeavin
   const [mounted, setMounted] = useState(false);
   const [covers, setCovers] = useState(0);
   const [slow, setSlow] = useState(false);
-  const total = letter ? 3 : TEMPLATES.length + 2;
+  const total = letter ? 3 : INITIAL_FAN.length + 2;
   const done = Number(mounted) + Number(sceneReady) + (letter ? Number(loaded) : covers);
 
   useEffect(() => {
@@ -30,7 +30,7 @@ export function Entrance({ letter, loaded = true, sceneReady, leaving, setLeavin
     const complete = () => { if (active) setCovers((count) => count + 1); };
     // These are the same cached promises the 3D books use. Missing maps have
     // a procedural replacement, so an unsuccessful request must also settle.
-    if (!letter) TEMPLATES.forEach(({ slug }, i) => {
+    if (!letter) INITIAL_FAN.forEach(({ slug }, i) => {
       void loadCoverArt(slug, i === 0 ? "high" : "low").then(complete, complete);
     });
     const skip = window.setTimeout(() => setSlow(true), 3200);

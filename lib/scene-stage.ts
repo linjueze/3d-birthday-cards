@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { TEMPLATES, type CardDraft, type TemplateSlug } from "./cards";
+import { isGallerySlotHidden, TEMPLATES, type CardDraft, type TemplateSlug } from "./cards";
 import {
   buildBook, buildEnvelope, buildPaperMaps, CARD_HEIGHT, CARD_WIDTH, createShadow, disposeScene, ENVELOPE_WIDTH,
 } from "./scene-model";
@@ -46,10 +46,6 @@ export const GALLERY_SLOTS: readonly Slot[] = [
   { x: -2.68, z: -3.9, y: -.135, pitch: .08, yaw: .52, roll: .28, scale: .72 },
   { x: -1.65, z: -1.6, y: .055, pitch: .052, yaw: .31, roll: .164, scale: .83 },
 ];
-
-export function isGallerySlotHidden(offset: number) {
-  return offset === 3 || offset === 4;
-}
 
 export function galleryOffset(slug: TemplateSlug, selected: TemplateSlug) {
   const active = TEMPLATES.findIndex((item) => item.slug === selected);
@@ -158,11 +154,11 @@ export function createStage(
   camera.position.z = 14;
   const allMaps = buildPaperMaps();
   const books = new Map<TemplateSlug, { book: Book; shadow: ReturnType<typeof createShadow>; contact: ReturnType<typeof createShadow> }>();
-  const envelope = buildEnvelope(allMaps, metalEnv);
+  let envelope: ReturnType<typeof buildEnvelope> | undefined;
   const envShadow = createShadow(.27);
   envShadow.renderOrder = -2;
   envShadow.position.z = -5.0;
-  scene.add(envelope.root, envShadow);
+  scene.add(envShadow);
   const rig = lights(scene);
 
   let width = 0;
@@ -231,10 +227,10 @@ export function createStage(
     requestedPanY = THREE.MathUtils.clamp(requestedPanY, -maxY, maxY);
   }
 
-  function createBook(slug: TemplateSlug, draft: CardDraft, isPriority = slug === activeSlug) {
+  function createBook(slug: TemplateSlug, draft: CardDraft, previousCenter: TemplateSlug) {
     let entry = books.get(slug);
     if (!entry) {
-      const book = buildBook(slug, draft, allMaps, wake, isPriority, metalEnv);
+      const book = buildBook(slug, draft, allMaps, wake, slug === activeSlug, metalEnv);
       const shadow = createShadow(.38);
       const contact = createShadow(.23);
       shadow.position.z = -5.2;
@@ -244,7 +240,8 @@ export function createStage(
       books.set(slug, entry);
       scene.add(book.root, shadow, contact);
       if (read().mode === "gallery") {
-        const slot = GALLERY_SLOTS[galleryOffset(slug, read().draft.template)];
+        // Newly revealed books start in their old slot, just like the cached ones.
+        const slot = GALLERY_SLOTS[galleryOffset(slug, previousCenter)];
         book.root.position.set(slot.x, slot.y, slot.z);
         book.root.scale.setScalar(slot.scale);
         book.root.rotation.set(slot.pitch, slot.yaw, slot.roll);
@@ -372,6 +369,7 @@ export function createStage(
     const gallery = mode === "gallery";
     const mobile = width < 500 || width / height < 1.17;
     elapsed += dt;
+    const previousCenter = activeSlug;
     if (activeSlug !== draft.template) {
       activeSlug = draft.template;
       requestedPitch = 0;
@@ -488,15 +486,18 @@ export function createStage(
     panX = reducedMotion ? requestedPanX : damp(panX, requestedPanX, 12, dt);
     panY = reducedMotion ? requestedPanY : damp(panY, requestedPanY, 12, dt);
 
-    const selected = createBook(activeSlug, draft);
+    const selected = createBook(activeSlug, draft, previousCenter);
     if (activeDraft !== draft || activeSticker !== selectedSticker) {
+      selected.book.prepareInside();
       selected.book.update(draft, selectedSticker);
       activeDraft = draft;
       activeSticker = selectedSticker;
     }
 
-    if (gallery) {
-      for (const item of TEMPLATES) createBook(item.slug, draft);
+    if (gallery && (initial || previousCenter !== activeSlug)) {
+      for (const { slug } of TEMPLATES) {
+        if (!isGallerySlotHidden(galleryOffset(slug, activeSlug))) createBook(slug, draft, previousCenter);
+      }
     }
 
     if (width && height) {
@@ -584,8 +585,13 @@ export function createStage(
       }
     }
 
-    envelope.root.visible = envShadow.visible = showEnvelope;
+    envShadow.visible = showEnvelope;
+    if (envelope) envelope.root.visible = showEnvelope;
     if (showEnvelope) {
+      if (!envelope) {
+        envelope = buildEnvelope(allMaps, metalEnv);
+        scene.add(envelope.root);
+      }
       envelope.setWax(draft.wax ?? "rose");
       const env = envelope.root;
       // The press target follows the envelope, so keep it still while sealing.

@@ -261,7 +261,6 @@ export function loadCoverBase(slug: TemplateSlug, priority: "high" | "low" | "au
 }
 
 export function loadCoverArt(slug: TemplateSlug, priority: "high" | "low" | "auto" = "auto"): Promise<CoverArt> {
-  void loadInsideArt(slug);
   const manifest = COVER_MANIFEST[slug];
   const maps = manifest.maps ?? {};
   if (!Object.keys(maps).length) return Promise.resolve(manifest.procedural(slug));
@@ -519,7 +518,7 @@ function insideLeft(ctx: CanvasRenderingContext2D, draft: CardDraft, includeEmbl
   ctx.fillStyle = draft.paper === "kraft" ? "#63412c" : "#8f6f46";
   ctx.textAlign = "center";
   ctx.font = hasCjkMotto
-    ? '28px "Noto Serif SC", "Songti SC", Georgia, serif'
+    ? '28px "Birthday Serif", "Noto Serif SC", "Songti SC", Georgia, serif'
     : 'italic 33px "Cormorant Garamond", Georgia, serif';
   ctx.fillText(mottoText, 384, 782, 560);
   ctx.restore();
@@ -537,9 +536,9 @@ function insideLeft(ctx: CanvasRenderingContext2D, draft: CardDraft, includeEmbl
 }
 
 const fontFamily: Record<FontId, string> = {
-  "long-cang": '"Long Cang", "KaiTi", "STKaiti", cursive',
-  caveat: '"Caveat", "Segoe Print", "Long Cang", "KaiTi", cursive',
-  serif: '"Noto Serif SC", "Songti SC", "SimSun", Georgia, serif',
+  "long-cang": '"Birthday Brush", "Long Cang", "KaiTi", "STKaiti", cursive',
+  caveat: '"Caveat", "Segoe Print", "Birthday Brush", "Long Cang", "KaiTi", cursive',
+  serif: '"Birthday Serif", "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif',
 };
 
 function wrapText(ctx: CanvasRenderingContext2D, text: string, width: number) {
@@ -738,7 +737,7 @@ export function renderVerticalKeepsakeCard(draft: CardDraft, coverCanvas?: HTMLC
   ctx.fillStyle = "#8a6d49";
   ctx.textAlign = "center";
   ctx.font = hasCjk
-    ? '26px "Noto Serif SC", "Songti SC", Georgia, serif'
+    ? '26px "Birthday Serif", "Noto Serif SC", "Songti SC", Georgia, serif'
     : 'italic 30px "Cormorant Garamond", Georgia, serif';
   ctx.fillText(mottoText, width / 2, coverY + coverH + 56, width - 160);
   ctx.restore();

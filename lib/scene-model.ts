@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import {
   COVER_MANIFEST, coverArt, getInitialCoverBase, insideArt, insideEmblemArt, isFullCoverBaseCached,
-  linerArt, loadCoverArt, loadCoverBase, loadCoverPreview, loadInsideArt, loadInsidePreview, paperMaps,
+  linerArt, loadCoverArt, loadCoverBase, loadCoverPreview, loadInsideArt, paperMaps,
   placeholderCoverArt, STICKER_BASE_SIZE, stickerArt,
 } from "./art";
 import { TEMPLATES, WAX_OPTIONS, type CardDraft, type PaperId, type TemplateSlug, type WaxId } from "./cards";
@@ -49,32 +49,36 @@ function heightNormal(source: HTMLCanvasElement, strength: number, channel = 0) 
   const size = document.createElement("canvas");
   size.width = 512;
   size.height = 682;
-  const context = size.getContext("2d")!;
+  const context = size.getContext("2d", { willReadFrequently: true })!;
   context.drawImage(source, 0, 0, size.width, size.height);
   const original = context.getImageData(0, 0, size.width, size.height).data;
   const output = context.createImageData(size.width, size.height);
   const w = size.width;
   const h = size.height;
-  const sample = (r: number, c: number) => original[(r * w + c) * 4 + channel];
+  const stride = w * 4;
+  const pixels = output.data;
   for (let row = 0; row < h; row++) {
-    const rM1 = Math.max(0, row - 1);
-    const rP1 = Math.min(h - 1, row + 1);
-    const rM2 = Math.max(0, row - 2);
-    const rP2 = Math.min(h - 1, row + 2);
+    const start = row * stride;
+    const end = start + stride - 4;
+    const rM1 = Math.max(0, row - 1) * stride;
+    const rP1 = Math.min(h - 1, row + 1) * stride;
+    const rM2 = Math.max(0, row - 2) * stride;
+    const rP2 = Math.min(h - 1, row + 2) * stride;
     for (let col = 0; col < w; col++) {
-      const cM1 = Math.max(0, col - 1);
-      const cP1 = Math.min(w - 1, col + 1);
-      const cM2 = Math.max(0, col - 2);
-      const cP2 = Math.min(w - 1, col + 2);
+      const index = start + 4 * col;
+      const offset = 4 * col + channel;
+      const cM1 = Math.max(start, index - 4) + channel;
+      const cP1 = Math.min(end, index + 4) + channel;
+      const cM2 = Math.max(start, index - 8) + channel;
+      const cP2 = Math.min(end, index + 8) + channel;
       // Blend sharp 1px letterpress edge bite with smooth 2px sculptural curvature
-      const dx = ((sample(row, cP1) - sample(row, cM1)) * .7 + (sample(row, cP2) - sample(row, cM2)) * .3) * strength / 255;
-      const dy = ((sample(rP1, col) - sample(rM1, col)) * .7 + (sample(rP2, col) - sample(rM2, col)) * .3) * strength / 255;
-      const normalLength = Math.hypot(dx, dy, 1);
-      const index = (row * w + col) * 4;
-      output.data[index] = 128 - dx / normalLength * 127;
-      output.data[index + 1] = 128 + dy / normalLength * 127;
-      output.data[index + 2] = 128 + 127 / normalLength;
-      output.data[index + 3] = 255;
+      const dx = ((original[cP1] - original[cM1]) * .7 + (original[cP2] - original[cM2]) * .3) * strength / 255;
+      const dy = ((original[rP1 + offset] - original[rM1 + offset]) * .7 + (original[rP2 + offset] - original[rM2 + offset]) * .3) * strength / 255;
+      const normalLength = Math.sqrt(dx * dx + dy * dy + 1);
+      pixels[index] = 128 - dx / normalLength * 127;
+      pixels[index + 1] = 128 + dy / normalLength * 127;
+      pixels[index + 2] = 128 + 127 / normalLength;
+      pixels[index + 3] = 255;
     }
   }
   context.putImageData(output, 0, 0);
@@ -91,7 +95,7 @@ function buildReliefDisplacement(source: HTMLCanvasElement, illustration: HTMLCa
   const dispCanvas = document.createElement("canvas");
   dispCanvas.width = w;
   dispCanvas.height = h;
-  const dCtx = dispCanvas.getContext("2d")!;
+  const dCtx = dispCanvas.getContext("2d", { willReadFrequently: true })!;
   dCtx.filter = "blur(2.4px)";
   dCtx.drawImage(source, 0, 0, w, h);
   dCtx.filter = "none";
@@ -101,7 +105,7 @@ function buildReliefDisplacement(source: HTMLCanvasElement, illustration: HTMLCa
   const maskCanvas = document.createElement("canvas");
   maskCanvas.width = w;
   maskCanvas.height = h;
-  const mCtx = maskCanvas.getContext("2d")!;
+  const mCtx = maskCanvas.getContext("2d", { willReadFrequently: true })!;
   mCtx.filter = "blur(2px)";
   mCtx.drawImage(illustration, 0, 0, w, h);
   mCtx.filter = "none";
@@ -381,11 +385,10 @@ export function buildBook(
     currentSpotDim = dim;
     syncExteriorTint();
   }
-  const leftMaterial = studioMaterial({ map: imageTexture(insideArt({ ...draft, template: slug }, "left", false, false)) });
-  const rightMaterial = studioMaterial({ map: imageTexture(insideArt({ ...draft, template: slug }, "right", false)) });
-  const baseEmblem = insideEmblemArt({ ...draft, template: slug });
+  const leftMaterial = studioMaterial({});
+  const rightMaterial = studioMaterial({});
   const emblemMaterial = studioMaterial({
-    map: imageTexture(baseEmblem), normalMap: heightNormal(baseEmblem, .7, 3), normalScale: new THREE.Vector2(.33, .33),
+    normalScale: new THREE.Vector2(.33, .33),
     transparent: true, alphaTest: .025, depthWrite: false, roughness: .71, clearcoat: .19,
   });
   const leftInner = cardPlane(leftMaterial, HALF_CARD, -CARD_DEPTH / 2 - .002, true);
@@ -475,34 +478,24 @@ export function buildBook(
 
   let paper: PaperId;
   let latestDraft: CardDraft = themedDraft;
-  let leftKey = JSON.stringify([themedDraft.paper, themedDraft.birthday, themedDraft.motto ?? ""]);
-  let rightKey = JSON.stringify([themedDraft.paper, themedDraft.recipient, themedDraft.message, themedDraft.sender, themedDraft.font, themedDraft.ink ?? "sepia"]);
-  let stickersKey = "";
+  let leftKey = "", rightKey = "", stickersKey = "";
+  let insideReady = false;
+  let emblemPaper: PaperId | undefined;
 
-  let fullInsideApplied = false;
-  void loadInsidePreview(slug).then((previewImg) => {
-    if (!active || fullInsideApplied || !previewImg) return;
-    replaceMap(leftMaterial, insideArt({ ...latestDraft, template: slug }, "left", false, false));
-    onMaterialChange();
-  }).catch(() => undefined);
-
-  void loadInsideArt(slug).then((img) => {
-    if (!active || !img) return;
-    fullInsideApplied = true;
-    replaceMap(leftMaterial, insideArt({ ...latestDraft, template: slug }, "left", false, false));
-    onMaterialChange();
-  }).catch(() => undefined);
+  // Prepare just the selected book. Side cards never expose their inner faces.
+  function prepareInside() {
+    if (insideReady) return;
+    insideReady = true;
+    void loadInsideArt(slug).then((img) => {
+      if (!active || !img) return;
+      replaceMap(leftMaterial, insideArt(latestDraft, "left", false, false));
+      onMaterialChange();
+    }).catch(() => undefined);
+  }
 
   function update(next: CardDraft, selected?: string | null) {
     latestDraft = { ...next, template: slug };
     if (paper !== next.paper) {
-      if (paper !== undefined) {
-        const emblem = insideEmblemArt(latestDraft);
-        emblemMaterial.map!.image = emblem;
-        emblemMaterial.map!.needsUpdate = true;
-        emblemMaterial.normalMap!.dispose();
-        emblemMaterial.normalMap = heightNormal(emblem, .7, 3);
-      }
       paper = next.paper;
       const maps = allMaps.get(paper)!;
       for (const material of [exterior, backing, leftMaterial, rightMaterial]) {
@@ -522,6 +515,14 @@ export function buildBook(
       }
       syncExteriorTint();
       backing.color.set(template.color).multiply(new THREE.Color(paper === "kraft" ? "#ecd6b6" : "#ffffff"));
+    }
+    if (!insideReady) return;
+    if (emblemPaper !== paper) {
+      emblemPaper = paper;
+      const emblem = insideEmblemArt(latestDraft);
+      replaceMap(emblemMaterial, emblem);
+      emblemMaterial.normalMap?.dispose();
+      emblemMaterial.normalMap = heightNormal(emblem, .7, 3);
     }
     const nextLeftKey = JSON.stringify([latestDraft.paper, latestDraft.birthday, latestDraft.motto ?? ""]);
     if (nextLeftKey !== leftKey) {
@@ -548,6 +549,7 @@ export function buildBook(
   }
 
   function animate(elapsed: number, yaw: number, pitch: number, openFraction: number, reduced: boolean, draggingStickerId?: string | null) {
+    leftInner.visible = rightInner.visible = leftEmblem.visible = insideReady;
     const disp = reliefDispTex ? RELIEF_DISP_SCALE * Math.max(0, 1 - openFraction * 2.2) : 0;
     if (relief.displacementScale !== disp) {
       relief.displacementScale = disp;
@@ -585,7 +587,7 @@ export function buildBook(
   }
 
   update({ ...draft, template: slug });
-  return { slug, root, hinge, stickerGroup, leftInner, rightInner, targets: [panel, leftInner, rightInner, backBoard], update, refreshText, animate, setSpotlight, deactivate: () => { active = false; } };
+  return { slug, root, hinge, stickerGroup, leftInner, rightInner, targets: [panel, leftInner, rightInner, backBoard], update, prepareInside, refreshText, animate, setSpotlight, deactivate: () => { active = false; } };
 }
 
 function selectionTexture() {
