@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import CardScene from "@/components/CardScene";
 import { Brand, playPaperOpenSound, useToast } from "@/components/Shared";
 import { CardThumb } from "@/components/Thumbnails";
-import { loadCoverArt } from "@/lib/art";
+import { Entrance, useEntrance } from "./Entrance";
 import {
   defaultDraft, STUDIO_INSPIRATIONS, TEMPLATES,
   type CardDraft, type TemplateSlug,
@@ -29,6 +29,7 @@ const DEMO_MUSIC_MAP: Record<TemplateSlug, CardDraft["music"]> = {
 };
 
 export default function Gallery() {
+  const entrance = useEntrance();
   const router = useRouter();
   const [slug, setSlug] = useState<TemplateSlug>(TEMPLATES[0].slug);
   const [open, setOpen] = useState(false);
@@ -43,7 +44,6 @@ export default function Gallery() {
   useEffect(() => {
     setSfxMutedState(isSfxMuted());
     setOutboxCount(loadLocalOutbox().length);
-    for (const item of TEMPLATES) void loadCoverArt(item.slug, item.slug === TEMPLATES[0].slug ? "high" : "low");
     return () => {
       if (spotFrame.current !== null) cancelAnimationFrame(spotFrame.current);
     };
@@ -167,7 +167,10 @@ export default function Gallery() {
   const indexLabel = `${String(selected + 1).padStart(2, "0")} / ${String(TEMPLATES.length).padStart(2, "0")}`;
 
   return (
+    <>
+    {entrance.busy && <Entrance {...entrance} />}
     <main
+      inert={entrance.busy && !entrance.leaving}
       ref={shellRef}
       className="gallery-shell"
       data-theme={slug}
@@ -255,6 +258,7 @@ export default function Gallery() {
 
           <div className="gallery-scene scene-wrap">
             <CardScene
+              onSceneReady={entrance.onSceneReady}
               draft={draft}
               mode="gallery"
               open={open}
@@ -322,5 +326,6 @@ export default function Gallery() {
       </footer>
       {toast}
     </main>
+    </>
   );
 }

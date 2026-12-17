@@ -1,0 +1,62 @@
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 46%, #fffdf9 0%, #fbfaf9 60%, #f6f1ec);
+  touch-action: none;
+  transition: opacity .32s ease-in-out;
+}
+.screen[data-leaving="true"] { opacity: 0; pointer-events: none; }
+.content { position: relative; text-align: center; padding-bottom: 4vh; }
+.seal { width: 100px; margin: auto; }
+.name {
+  color: #482f2b;
+  font: 500 clamp(34px, 5vw, 40px)/1.1 var(--display);
+  letter-spacing: .015em;
+}
+.content p {
+  margin: 14px 0 0;
+  font-size: 13px;
+  letter-spacing: .115em;
+  color: #79645c;
+}
+.track {
+  position: relative;
+  margin: 30px auto 0;
+  width: 172px;
+  height: 2px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #ede3d5;
+}
+.track span, .track::after { position: absolute; inset: 0; }
+.track span {
+  transform-origin: left;
+  transition: transform .24s ease-out;
+  background: linear-gradient(90deg, #ac763d, #e6c889, #b58042);
+}
+.track::after {
+  content: "";
+  background: linear-gradient(90deg, transparent 20%, #d8ad6b99 43%, #fff8df 54%, transparent 80%);
+  animation: glint 1.65s ease-in-out infinite;
+}
+.actions { position: absolute; left: 0; right: 0; margin-top: 20px; }
+.actions :is(button, a) {
+  display: inline-block;
+  color: var(--accent);
+  padding: 13px 20px;
+  font-size: 13px;
+  letter-spacing: .08em;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-color: #cdb5ab;
+}
+.actions a { animation: offer 0s 10s both; }
+@keyframes offer { from { visibility: hidden; } to { visibility: visible; } }
+@keyframes glint { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .track::after { animation: none; }
+  .screen, .track span { transition: none; }
+}

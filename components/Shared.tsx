@@ -8,7 +8,7 @@ import { getAudioEngine, playMusicBoxBell, playPaperOpenSound, playPianoPreviewN
 
 export { playPaperOpenSound, playWaxCrackSound };
 
-function BrandMark() {
+export function BrandMark({ waxOnly = false }: { waxOnly?: boolean }) {
   const uid = useId().replace(/:/g, "");
   return <svg viewBox="0 0 128 128" fill="none" aria-hidden="true" className="brand-mark-svg">
     <defs>
@@ -30,8 +30,10 @@ function BrandMark() {
         <feDropShadow dx="0" dy="3.5" stdDeviation="3.5" floodColor="#4c1e2c" floodOpacity=".38" />
       </filter>
     </defs>
-    <rect width="128" height="128" rx="28" fill={`url(#bg-${uid})`} />
-    <path d="M16 22 L64 60 L112 22" stroke="#dccbbc" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    {!waxOnly && <>
+      <rect width="128" height="128" rx="28" fill={`url(#bg-${uid})`} />
+      <path d="M16 22 L64 60 L112 22" stroke="#dccbbc" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </>}
     <g filter={`url(#sh-${uid})`}>
       <path d="M101.17 75.63 Q97.34 85.25 91.05 93.6 Q84.75 101.94 74.38 103.47 Q64 105 53.5 103.69 Q43 102.37 36.83 93.81 Q30.66 85.25 26.83 75.63 Q23 66 26.4 56.13 Q29.79 46.25 36.4 37.94 Q43 29.63 53.5 28.57 Q64 27.5 74.25 29 Q84.5 30.49 91.14 38.5 Q97.77 46.5 101.39 56.25 Q105 66 101.17 75.63Z" fill={`url(#wax-${uid})`} />
     </g>

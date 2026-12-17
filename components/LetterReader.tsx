@@ -8,6 +8,7 @@ import { defaultDraft, type CardDraft } from "@/lib/cards";
 import { playConfirmSound, playUiTickSound } from "@/lib/sfx";
 import { decodeSharedLetter, isLocalLetter, letterToken, LOCAL_OUTBOX_KEY } from "@/lib/share-codec";
 import CardScene from "./CardScene";
+import { Entrance, useEntrance } from "./Entrance";
 import { Brand, playPaperOpenSound, playWaxCrackSound, Stars, useMusic, useToast } from "./Shared";
 import styles from "./LetterReader.module.css";
 
@@ -30,6 +31,7 @@ const deliveryFormat = new Intl.DateTimeFormat("zh-CN", {
 });
 
 export default function LetterReader() {
+  const entrance = useEntrance();
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [deliverAt, setDeliverAt] = useState<string | null>(null);
@@ -196,7 +198,9 @@ export default function LetterReader() {
   const stageTitle = !loaded ? "生日信" : scene === "opened" ? `Dear ${recipient}` : `给 ${recipient} 的生日信`;
 
   return (
-    <main className={styles.page} data-theme={draft.template}>
+    <>
+    {entrance.busy && !loadError && <Entrance {...entrance} letter loaded={loaded} />}
+    <main className={styles.page} data-theme={draft.template} inert={entrance.busy && !entrance.leaving && !loadError}>
       <header className={`site-header ${styles.header}`}>
         <Brand />
         <span className={styles.headerNote}><MailOpen size={15} aria-hidden="true" /> 一封生日信</span>
@@ -223,7 +227,8 @@ export default function LetterReader() {
           <div className={styles.stage}>
             <Stars className={styles.stardust} />
             {burst && <Stars className={styles.stardust} burst />}
-            <CardScene
+            {loaded && <CardScene
+              onSceneReady={entrance.onSceneReady}
               className={styles.cardScene}
               draft={draft}
               mode="letter"
@@ -233,7 +238,7 @@ export default function LetterReader() {
               onViewReset={() => setFocusMessage(false)}
               onToggle={toggleCard}
               onReady={extractionComplete}
-            />
+            />}
             {loaded && scene === "sealed" && !locked && (
               <button
                 type="button"
@@ -358,5 +363,6 @@ export default function LetterReader() {
       )}
       {toast}
     </main>
+    </>
   );
 }

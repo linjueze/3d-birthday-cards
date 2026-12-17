@@ -172,7 +172,7 @@ function limit(value: number, minimum: number, maximum: number) {
   return Math.max(minimum, Math.min(maximum, value));
 }
 
-export default function CardScene(props: SceneProps) {
+export default function CardScene(props: SceneProps & { onSceneReady?: () => void }) {
   const latest = useRef(props);
   const root = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -248,7 +248,11 @@ export default function CardScene(props: SceneProps) {
       target?.style.setProperty("--wax-x", `${xPct}%`);
       target?.style.setProperty("--wax-y", `${yPct}%`);
     };
-    stage.current = createStage(element, () => latest.current, setGpu, (scale) => {
+    stage.current = createStage(element, () => latest.current, (available) => {
+      setGpu(available);
+      // Either the first WebGL frame or the interactive CSS fallback is available.
+      latest.current.onSceneReady?.();
+    }, (scale) => {
       setZoom(scale);
       if (scale === 1 && latest.current.focusMessage) latest.current.onViewReset?.();
     }, updateWax);
