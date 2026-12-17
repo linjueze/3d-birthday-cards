@@ -1,3 +1,5 @@
+import "@fontsource/long-cang/400.css";
+import "@fontsource/noto-serif-sc/500.css";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Editor from "@/components/Editor";

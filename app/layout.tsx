@@ -5,8 +5,6 @@ import "@fontsource/inter/600.css";
 import "@fontsource/cormorant-garamond/500.css";
 import "@fontsource/cormorant-garamond/500-italic.css";
 import "@fontsource/caveat/500.css";
-import "@fontsource/long-cang/400.css";
-import "@fontsource/noto-serif-sc/500.css";
 import "./globals.css";
 import { withBasePath } from "@/lib/share-codec";
 

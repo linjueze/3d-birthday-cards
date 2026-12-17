@@ -12,8 +12,6 @@ export function isGallerySlotHidden(offset: number) {
   return offset === 3 || offset === 4;
 }
 
-export const INITIAL_FAN = TEMPLATES.filter((_, index) => !isGallerySlotHidden(index));
-
 export type TemplateSlug = typeof TEMPLATES[number]["slug"];
 
 export function isTemplateSlug(value: unknown): value is TemplateSlug {

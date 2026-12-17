@@ -35,7 +35,7 @@ function PaintedCanvas({ image, className, style, sticker }: { image: HTMLCanvas
   return <canvas aria-hidden="true" ref={element} className={className} style={style} data-scene-sticker={sticker} />;
 }
 
-function FallbackCover({ slug }: { slug: TemplateSlug }) {
+function FallbackCover({ slug, side = false }: { slug: TemplateSlug; side?: boolean }) {
   const hasExternal = Object.keys(COVER_MANIFEST[slug].maps ?? {}).length > 0;
   const [replacement, setReplacement] = useState<{ slug: TemplateSlug; canvas: HTMLCanvasElement }>();
   useEffect(() => {
@@ -45,14 +45,14 @@ function FallbackCover({ slug }: { slug: TemplateSlug }) {
     void loadCoverPreview(slug).then((preview) => {
       if (current && !upgraded && preview) setReplacement({ slug, canvas: preview });
     }).catch(() => undefined);
-    void loadCoverBase(slug, "high").then((canvas) => {
+    void loadCoverBase(slug, side ? "low" : "high").then((canvas) => {
       if (!current) return;
       if (!canvas && COVER_PREVIEW_DATA_URI[slug]) return;
       upgraded = true;
       setReplacement({ slug, canvas: canvas ?? coverArt(slug).composite });
     }).catch(() => undefined);
     return () => { current = false; };
-  }, [hasExternal, slug]);
+  }, [hasExternal, slug, side]);
   if (hasExternal && replacement?.slug !== slug && COVER_PREVIEW_DATA_URI[slug]) {
     return <img src={COVER_PREVIEW_DATA_URI[slug]} alt="" aria-hidden="true" style={{ width: "100%", height: "100%", display: "block", objectFit: "cover" }} />;
   }
@@ -92,7 +92,7 @@ function Fallback({ draft, mode, envelope, open, focusMessage, sealProgress, sel
         } as CSSProperties;
         return (
           <div className="scene-fallback-side" key={template.slug} style={style} data-scene-card={template.slug} data-open={open ?? false}>
-            <FallbackCover slug={template.slug} />
+            <FallbackCover side slug={template.slug} />
           </div>
         );
       })}

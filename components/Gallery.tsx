@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowDownRight, ArrowRight, BookOpen, ChevronLeft, ChevronRight, MailOpen,
@@ -27,6 +27,11 @@ const DEMO_MUSIC_MAP: Record<TemplateSlug, CardDraft["music"]> = {
   "teddy-birthday": { kind: "music-box" },
   "atelier-tea": { kind: "starry-lullaby" },
 };
+
+function CreateLabel() {
+  const { pending } = useLinkStatus();
+  return <span data-pending={pending} aria-live="polite">{pending ? "正在进入" : "制作贺卡"}</span>;
+}
 
 export default function Gallery() {
   const entrance = useEntrance();
@@ -205,7 +210,7 @@ export default function Gallery() {
           >
             {sfxMuted ? <VolumeX size={17} /> : <Volume2 size={17} />}
           </button>
-          <Link className="pill pill-outline top-outbox" href="/outbox">
+          <Link className="pill pill-outline top-outbox" prefetch={false} href="/outbox">
             <Send size={14} />
             <span>寄件箱</span>
             {outboxCount > 0 && <span className="outbox-count-pill" aria-label={`已寄出 ${outboxCount} 封`}>{outboxCount}</span>}
@@ -315,7 +320,7 @@ export default function Gallery() {
           <span>{open ? "合上贺卡" : "翻开贺卡"}</span>
         </button>
         <Link className="pill pill-primary dock-create" href={`/editor?template=${slug}`}>
-          <span>制作贺卡</span>
+          <CreateLabel />
           <ArrowRight size={16} className="pill-arrow" />
         </Link>
       </nav>

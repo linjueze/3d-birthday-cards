@@ -266,8 +266,52 @@ export function coverArt(slug: TemplateSlug): CoverArt {
   return artwork;
 }
 
-async function renderExternalLayer(url: string, priority: "high" | "low" | "auto" = "auto") {
-  const image = await decodeImage(url, priority);
+export function coverPackUrl(slug: TemplateSlug) {
+  return withBasePath(`/cover-packs/${slug}.bin?v=${COVER_BASE_VERSION}-${COVER_LAYER_VERSION}`);
+}
+
+const packs = new Map<TemplateSlug, Promise<Blob[]>>();
+
+function fetchPack(slug: TemplateSlug, priority: RequestPriority) {
+  const cached = packs.get(slug);
+  if (cached) return cached;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 7000);
+  const request = fetch(coverPackUrl(slug), { priority, signal: controller.signal })
+    .then(async response => {
+      if (!response.ok) throw new Error("Missing cover pack");
+      const bytes = await response.arrayBuffer();
+      const header = new DataView(bytes, 0, 16);
+      let offset = 16;
+      const layers = Array.from({ length: 4 }, (_, i) => {
+        const length = header.getUint32(i * 4, true);
+        const blob = new Blob([new Uint8Array(bytes, offset, length)], { type: "image/webp" });
+        offset += length;
+        return blob;
+      });
+      if (offset !== bytes.byteLength) throw new Error("Invalid cover pack");
+      return layers;
+    }).catch(() => []).finally(() => window.clearTimeout(timer));
+  packs.set(slug, request);
+  return request;
+}
+
+async function packedImage(slug: TemplateSlug, url: string, priority: RequestPriority) {
+  const maps = coverMaps(slug);
+  const index = [maps.base, maps.illustration, maps.foil, maps.height].indexOf(url);
+  if (index < 0) return undefined; // Custom manifest URL
+  const layer = (await fetchPack(slug, priority))[index];
+  if (!layer) return undefined;
+  const objectUrl = URL.createObjectURL(layer);
+  try {
+    return await readImage(objectUrl, priority);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+async function renderExternalLayer(slug: TemplateSlug, url: string, priority: "high" | "low" | "auto" = "auto") {
+  const image = await packedImage(slug, url, priority) ?? await decodeImage(url, priority);
   if (!image) return undefined;
   const { canvas, ctx } = surface();
   ctx.drawImage(image, 0, 0, ART_WIDTH, ART_HEIGHT);
@@ -281,7 +325,7 @@ export function loadCoverBase(slug: TemplateSlug, priority: "high" | "low" | "au
   if (existing) return existing;
   const url = COVER_MANIFEST[slug].maps?.base;
   if (!url) return Promise.resolve(undefined);
-  const promise = renderExternalLayer(url, priority).then((canvas) => {
+  const promise = renderExternalLayer(slug, url, priority).then((canvas) => {
     if (canvas) cachedBase.set(slug, canvas);
     else loadedBase.delete(slug);
     return canvas;
@@ -300,9 +344,9 @@ export function loadCoverArt(slug: TemplateSlug, priority: "high" | "low" | "aut
   // Fetch all full-resolution PBR layers in parallel (zero waterfall, deduplicated base.webp).
   const result = Promise.all([
     loadCoverBase(slug, priority === "low" ? "low" : "high"),
-    maps.illustration ? renderExternalLayer(maps.illustration, priority) : Promise.resolve(undefined),
-    maps.foil ? renderExternalLayer(maps.foil, priority) : Promise.resolve(undefined),
-    maps.height ? renderExternalLayer(maps.height, "low") : Promise.resolve(undefined),
+    maps.illustration ? renderExternalLayer(slug, maps.illustration, priority) : Promise.resolve(undefined),
+    maps.foil ? renderExternalLayer(slug, maps.foil, priority) : Promise.resolve(undefined),
+    maps.height ? renderExternalLayer(slug, maps.height, "low") : Promise.resolve(undefined),
   ]).then(async ([baseMap, reliefMap, foilMap, heightMap]) => {
     // Only combine maps from the same illustration. Procedural designs have
     // different framing and cannot be mixed with the printed relief layers.
