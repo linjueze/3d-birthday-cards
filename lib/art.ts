@@ -65,6 +65,36 @@ function rasterizeImage(image: HTMLImageElement): HTMLCanvasElement {
 }
 
 function decodeImage(url: string, priority: "high" | "low" | "auto" = "auto"): Promise<HTMLImageElement | undefined> {
+  if (url.startsWith("data:")) return readImage(url, priority);
+  // One retry for a broken connection or stalled CDN request. A slow first
+  // response can still win, and successful requests never wait for the timer.
+  return new Promise((resolve) => {
+    let retried = false;
+    let failures = 0;
+    let done = false;
+    const timer = window.setTimeout(retry, 7000);
+    function finish(image: HTMLImageElement | undefined) {
+      if (done) return;
+      if (!image && ++failures < 2) {
+        retry();
+        return;
+      }
+      done = true;
+      window.clearTimeout(timer);
+      resolve(image);
+    }
+    function retry() {
+      if (retried || done) return;
+      retried = true;
+      const next = new URL(url, document.baseURI);
+      next.searchParams.set("retry", "1");
+      void readImage(next.href, priority).then(finish);
+    }
+    void readImage(url, priority).then(finish);
+  });
+}
+
+function readImage(url: string, priority: "high" | "low" | "auto"): Promise<HTMLImageElement | undefined> {
   return new Promise((resolve) => {
     const image = new Image();
     if (!url.startsWith("data:")) image.crossOrigin = "anonymous";
@@ -273,9 +303,13 @@ export function loadCoverArt(slug: TemplateSlug, priority: "high" | "low" | "aut
     maps.illustration ? renderExternalLayer(maps.illustration, priority) : Promise.resolve(undefined),
     maps.foil ? renderExternalLayer(maps.foil, priority) : Promise.resolve(undefined),
     maps.height ? renderExternalLayer(maps.height, "low") : Promise.resolve(undefined),
-  ]).then(([baseMap, reliefMap, foilMap, heightMap]) => {
-    const fallback = !baseMap ? manifest.procedural(slug) : placeholderCoverArt(slug);
-    const base = baseMap ?? fallback.base;
+  ]).then(async ([baseMap, reliefMap, foilMap, heightMap]) => {
+    // Only combine maps from the same illustration. Procedural designs have
+    // different framing and cannot be mixed with the printed relief layers.
+    if (!baseMap || !reliefMap || !foilMap || !heightMap) loadedCovers.delete(slug);
+    const fallback = placeholderCoverArt(slug);
+    const base = baseMap ?? await loadCoverPreview(slug);
+    if (!base) return manifest.procedural(slug);
     const illustration = reliefMap ?? fallback.illustration;
     const foil = foilMap ?? fallback.foil;
     const height = heightMap ?? fallback.height;

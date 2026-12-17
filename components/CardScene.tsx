@@ -47,6 +47,7 @@ function FallbackCover({ slug }: { slug: TemplateSlug }) {
     }).catch(() => undefined);
     void loadCoverBase(slug, "high").then((canvas) => {
       if (!current) return;
+      if (!canvas && COVER_PREVIEW_DATA_URI[slug]) return;
       upgraded = true;
       setReplacement({ slug, canvas: canvas ?? coverArt(slug).composite });
     }).catch(() => undefined);
