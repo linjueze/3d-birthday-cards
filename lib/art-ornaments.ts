@@ -1,12 +1,11 @@
-import { drawingCanvas } from "./drawing-canvas";
 export const ART_WIDTH = 768;
 export const ART_HEIGHT = 1024;
 
-export function surface(width = ART_WIDTH, height = ART_HEIGHT, options?: CanvasRenderingContext2DSettings) {
-  const canvas = drawingCanvas();
+export function surface(width = ART_WIDTH, height = ART_HEIGHT) {
+  const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext("2d", options);
+  const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D is unavailable");
   return { canvas, ctx };
 }

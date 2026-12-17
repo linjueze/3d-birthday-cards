@@ -13,14 +13,14 @@ import { flushSync } from "react-dom";
 import CardScene from "@/components/CardScene";
 import { Brand, copyText, playPaperOpenSound, previewNoteKey, Stars, useMusic, useToast } from "@/components/Shared";
 import { CardThumb, StickerThumb, WaxIcon } from "@/components/Thumbnails";
-import { STICKER_BASE_SIZE } from "@/lib/art";
+import { loadCoverArt, STICKER_BASE_SIZE } from "@/lib/art";
 import {
   CUSTOM_NOTE_SAMPLES, defaultDraft, FONT_OPTIONS, INK_OPTIONS, isTemplateSlug, MUSIC_PRESETS,
   PAPER_OPTIONS, STICKERS, STUDIO_INSPIRATIONS, TEMPLATES, WAX_OPTIONS, WISH_GROUPS,
   type CardDraft, type Music, type StickerId, type TemplateSlug,
 } from "@/lib/cards";
 import { MAX_MESSAGE_LENGTH, MAX_NAME_LENGTH, MAX_STICKERS } from "@/lib/letters";
-import type { SceneImpulse } from "@/lib/scene-layout";
+import type { SceneImpulse } from "@/lib/scene-stage";
 import {
   haptic, isSfxMuted, playConfirmSound, playDrawerSound, playEnvelopeSlideSound, playInspireSound,
   playPaperSwishSound, playSendSuccessSound, playSoftNudgeSound, playStickerPeelSound,
@@ -161,6 +161,7 @@ export default function Editor({ initialTemplate }: { initialTemplate?: Template
     setMinimum(localDateValue());
     setBaseUrl(window.location.origin);
     setSfxMutedState(isSfxMuted());
+    for (const item of TEMPLATES) void loadCoverArt(item.slug, item.slug === draft.template ? "high" : "low");
     const saved = loadEditorDraft();
     if (saved) {
       const merged = resolvedTemplate && saved.template !== resolvedTemplate

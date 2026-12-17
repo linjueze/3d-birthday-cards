@@ -1,8 +1,5 @@
 @import "tailwindcss";
 
-@font-face { font-family: "Birthday Serif"; src: url("./fonts/birthday-serif.woff2") format("woff2"); font-weight: 500; font-display: swap; }
-@font-face { font-family: "Birthday Brush"; src: url("./fonts/birthday-brush.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-
 :root {
   --canvas: #fbfaf9;
   --ink: #1c1917;
@@ -11,7 +8,7 @@
   --accent: #793e4c;
   --accent-deep: #63303d;
   --accent-wash: #f4eae8;
-  --serif: "Birthday Serif", "Noto Serif SC", "Songti SC", SimSun, Georgia, serif;
+  --serif: "Noto Serif SC", "Songti SC", SimSun, Georgia, serif;
   --display: "Cormorant Garamond", "Noto Serif SC", Georgia, serif;
   --ui: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
@@ -283,18 +280,6 @@ button:disabled { cursor: default; }
 .dock-divider { height: 34px; width: 1px; margin: 0 3px; background: #e8ded9; }
 .dock-open { min-height: 46px; padding-inline: 16px; }
 .dock-create { min-height: 46px; padding-inline: 20px; }
-.swatch .card-thumb { background-size: cover; }
-.editor-loading { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 100dvh; font-size: 14px; color: var(--accent); }
-.studio-spinner { width: 1rem; height: 1rem; display: inline-block; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: studio-spin .68s linear infinite; }
-@keyframes studio-spin { to { transform: rotate(360deg); } }
-.gallery-shell:not([data-interactive]) button:focus { cursor: progress; outline: 2px solid var(--accent); outline-offset: 2px; }
-.gallery-shell:not([data-interactive]) :is(.dock-open, .gallery-demo-btn, .dock-create):focus svg { display: none; }
-.gallery-shell:not([data-interactive]) :is(.dock-open, .gallery-demo-btn, .dock-create):focus::before {
-  content: ""; width: 1rem; height: 1rem; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: studio-spin .68s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .studio-spinner, .gallery-shell:not([data-interactive]) :is(.dock-open, .gallery-demo-btn, .dock-create):focus::before { animation: none; }
-}
 .gallery-footer { width: min(calc(100% - 112px), 1320px); min-height: 54px; margin: 8px auto 0; display: flex; justify-content: space-between; align-items: center; color: #80716b; border-top: 1px solid rgb(232 222 217 / 66%); font-size: 11px; letter-spacing: .06em; }
 
 .toast-layer { position: fixed; z-index: 30; top: 14px; left: 50%; width: max-content; max-width: calc(100% - 24px); transform: translateX(-50%); pointer-events: none; }

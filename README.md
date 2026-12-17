@@ -85,8 +85,7 @@
 
 - **阳光工作室展台**：支持对称 5 卡 3D 扇形展台、物理阻尼拖拽惯性、鼠标追踪暖光聚光灯、主题自适应环境光晕、双击/滚轮/双指缩放细节、手机端陀螺仪微倾视差，以及键盘快捷键（`←` / `→` 切卡、`Space` 翻开/合上贺卡）。
 - **一键「体验收信拆封」与精选内页**：首页翻开任意一张贺卡即可即时预览对应的精选纸材、墨水与贴纸搭配；顶栏支持一键进入当前主题的完整收件拆封演示，并内置全局音效开关与火漆烛火 SVG 品牌标识。
-- **加载与交互**：首页先显示内联封面。脚本加载期间点过的翻开、切卡和体验拆信会在页面就绪后执行，选好封面也可以直接进入制作页。优先加载当前贺卡的完整贴图，停留在展台时再逐步补齐两侧可见的封面。
-- **3D 渲染**：支持的浏览器使用 Web Worker 和 OffscreenCanvas 绘制 Three.js 场景。独立线程不可用时改由页面绘制同一套模型。没有 WebGL 时仍可在 CSS 纸卡和信封上操作。文字使用页面字体绘制，贴纸单独更新。
+- **首帧零闪烁与优雅降级**：内置 0ms 内联缩略图与并行 WebP 渐进加载；在无 WebGL 环境下自动降级为可交互 CSS 3D 纸卡与信封。
 
 ### 2. 手作书桌式 3D 编辑器（桌面 & 手机双端优化）
 - **纸材、墨水与字体**：冷压水彩纸 / 复古牛皮纸 / 星闪珠光卡纸（牛皮纸仅作用于内页与封底，确保封面发色纯净）；经过阅读对比度精调的 4 款钢笔墨水（典雅咖棕 / 酒红莓果 / 午夜黛蓝 / 松林墨绿）；中文手写 / 英文手写 / 典雅宋体 3 套随包字体。
@@ -129,14 +128,7 @@ npm run typecheck
 
 # 静态导出构建（GitHub Pages 子路径）
 NEXT_PUBLIC_BASE_PATH=/3d-birthday-cards npm run build
-
-# 使用已安装的 Chrome 测试上一步生成的 out/，无需启动本地服务
-npm run test:interactions
 ```
-
-交互测试会暂停首页脚本并模拟触屏点击，检查首次翻开、选封面后直接制作、Worker 不可用和 WebGL 不可用四种情况。也可以用 `npm run test:interactions -- https://linjueze.github.io/3d-birthday-cards/` 检查线上版本。测试使用独立的浏览器上下文。
-
-首页的常用字形保存在 `app/fonts/`，编辑和收信时再按需加载完整的手写体与宋体。修改预设文案后，可用安装了 `fonttools[woff]` 的 Python 环境执行 `python scripts/subset-fonts.py` 更新字形。普通构建只需 Node.js。
 
 ## 部署说明
 
@@ -165,11 +157,7 @@ lib/
   cover-previews.ts        # 0ms 首帧内联 WebP 预览
   cover-relief.ts          # 144×192 程序化体积浮雕曲面与气球鎏金合成
   scene-model.ts           # 3D 贺卡折页、鎏金切边、金属 IBL 与雕塑火漆建模
-  scene-stage.ts           # 浏览器事件、页面坐标换算与渲染方式切换
-  scene-layout.ts          # 展台布局、手势坐标与渲染消息类型
-  scene-prints.ts          # 当前封面优先加载、内页按需重绘
-  scene-worker.ts          # 独立渲染线程入口
-  scene-renderer.ts        # Three.js 舞台、翻页与信封动画、相机和阻尼惯性
+  scene-stage.ts           # WebGL 舞台、阻尼惯性、相机缩放、陀螺仪与射线交互
   scene-fx.ts              # GLSL 烫金扫光与 7 主题专属多深度 3D 微动效
   sfx.ts                   # 单例 Web Audio 工作室混响引擎、Foley 拟音与八音盒
   share-codec.ts           # 极短链接二进制 v3/v2/v1 编解码与本地寄件箱存储
