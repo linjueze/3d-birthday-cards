@@ -1,16 +1,15 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowDownRight, ArrowRight, BookOpen, ChevronLeft, ChevronRight, MailOpen,
   Mouse, Send, Sparkles, Volume2, VolumeX,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import CardScene from "@/components/CardScene";
 import { Brand, playPaperOpenSound, useToast } from "@/components/Shared";
-import { CardThumb } from "@/components/Thumbnails";
-import { loadCoverArt } from "@/lib/art";
+import { COVER_PREVIEW_DATA_URI } from "@/lib/cover-previews";
 import {
   defaultDraft, STUDIO_INSPIRATIONS, TEMPLATES,
   type CardDraft, type TemplateSlug,
@@ -28,6 +27,19 @@ const DEMO_MUSIC_MAP: Record<TemplateSlug, CardDraft["music"]> = {
   "atelier-tea": { kind: "starry-lullaby" },
 };
 
+// Reuse each inline preview for both the first painted fan and its dock thumbnail.
+const coverImages = Object.fromEntries(TEMPLATES.map(({ slug }) => [
+  `--preview-${slug}`, `url("${COVER_PREVIEW_DATA_URI[slug]}")`,
+])) as CSSProperties;
+
+function CreateLabel() {
+  const { pending } = useLinkStatus();
+  return <>
+    <span role="status" data-pending={pending}>{pending ? "进入中…" : "制作贺卡"}</span>
+    {pending ? <span className="studio-spinner" aria-hidden="true" /> : <ArrowRight size={16} className="pill-arrow" />}
+  </>;
+}
+
 export default function Gallery() {
   const router = useRouter();
   const [slug, setSlug] = useState<TemplateSlug>(TEMPLATES[0].slug);
@@ -40,10 +52,14 @@ export default function Gallery() {
   const spotFrame = useRef<number | null>(null);
   const { notify, toast } = useToast();
 
+  useLayoutEffect(() => {
+    shellRef.current!.dataset.interactive = "true";
+    document.dispatchEvent(new Event("gallery:ready"));
+  }, []);
+
   useEffect(() => {
     setSfxMutedState(isSfxMuted());
     setOutboxCount(loadLocalOutbox().length);
-    for (const item of TEMPLATES) void loadCoverArt(item.slug, item.slug === TEMPLATES[0].slug ? "high" : "low");
     return () => {
       if (spotFrame.current !== null) cancelAnimationFrame(spotFrame.current);
     };
@@ -104,16 +120,13 @@ export default function Gallery() {
   }, [selected, choose]);
 
   const toggleOpen = useCallback(() => {
-    setOpen((prev) => {
-      const next = !prev;
-      playPaperOpenSound(next);
-      return next;
-    });
-  }, []);
+    setOpen(!open);
+    playPaperOpenSound(!open);
+  }, [open]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target && target.closest("input, textarea, select, button, a, [contenteditable]")) {
         const onCurrentSwatch = event.key === " " && Boolean(target.closest(".swatch-current"));
@@ -170,6 +183,7 @@ export default function Gallery() {
     <main
       ref={shellRef}
       className="gallery-shell"
+      style={coverImages}
       data-theme={slug}
       onPointerMove={handlePointerMove}
     >
@@ -267,7 +281,7 @@ export default function Gallery() {
           </div>
 
           <div className="gallery-caption" aria-live="polite">
-            <button className="icon-btn gallery-arrow" type="button" aria-label="上一张模板" onClick={() => move(-1)}>
+            <button className="icon-btn gallery-arrow" data-step="-1" type="button" aria-label="上一张模板" onClick={() => move(-1)}>
               <ChevronLeft size={18} />
             </button>
             <div key={template.slug} className={`gallery-caption-copy ${direction > 0 ? "swap-next" : "swap-prev"}`}>
@@ -278,7 +292,7 @@ export default function Gallery() {
               <span className="gallery-caption-en">{template.english}</span>
               <p className="gallery-caption-desc">{template.description}</p>
             </div>
-            <button className="icon-btn gallery-arrow" type="button" aria-label="下一张模板" onClick={() => move(1)}>
+            <button className="icon-btn gallery-arrow" data-step="1" type="button" aria-label="下一张模板" onClick={() => move(1)}>
               <ChevronRight size={18} />
             </button>
           </div>
@@ -294,13 +308,14 @@ export default function Gallery() {
                 key={theme.slug}
                 type="button"
                 role="radio"
+                data-template={theme.slug}
                 aria-checked={active}
                 className={`swatch ${active ? "swatch-current" : ""}`}
                 data-tooltip={theme.name}
                 aria-label={theme.name}
                 onClick={() => choose(theme.slug, idx >= selected ? 1 : -1)}
               >
-                <CardThumb slug={theme.slug} />
+                <span className="card-thumb" style={{ backgroundImage: `var(--preview-${theme.slug})` }} aria-hidden="true" />
               </button>
             );
           })}
@@ -311,8 +326,7 @@ export default function Gallery() {
           <span>{open ? "合上贺卡" : "翻开贺卡"}</span>
         </button>
         <Link className="pill pill-primary dock-create" href={`/editor?template=${slug}`}>
-          <span>制作贺卡</span>
-          <ArrowRight size={16} className="pill-arrow" />
+          <CreateLabel />
         </Link>
       </nav>
 

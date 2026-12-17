@@ -2,9 +2,10 @@
 
 import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from "react";
-import { COVER_MANIFEST, COVER_PREVIEW_DATA_URI, coverArt, getInitialCoverBase, insideArt, linerArt, loadCoverBase, loadCoverPreview, loadInsideArt, STICKER_BASE_SIZE, stickerArt } from "@/lib/art";
+import { COVER_MANIFEST, COVER_PREVIEW_DATA_URI, coverArt, getInitialCoverBase, insideArt, linerArt, loadCoverArt, loadCoverBase, loadCoverPreview, loadInsideArt, loadInsidePreview, pageTextKey, preparePaper, STICKER_BASE_SIZE, stickerArt } from "@/lib/art";
 import { TEMPLATES, WAX_OPTIONS, type TemplateSlug } from "@/lib/cards";
-import { createStage, FALLBACK_TIMINGS, GALLERY_SLOTS, galleryOffset, isGallerySlotHidden, MAX_ZOOM, MIN_ZOOM, type SceneHit, type SceneProps, type SceneStage } from "@/lib/scene-stage";
+import { FALLBACK_TIMINGS, GALLERY_SLOTS, galleryOffset, isGallerySlotHidden, MAX_ZOOM, MIN_ZOOM, type SceneHit, type SceneProps } from "@/lib/scene-layout";
+import type { SceneStage } from "@/lib/scene-stage";
 import { playCardWhooshSound, playZoomDetentSound } from "@/lib/sfx";
 import "@/lib/scene-fallback.css";
 import { WaxIcon } from "./Thumbnails";
@@ -35,11 +36,31 @@ function PaintedCanvas({ image, className, style, sticker }: { image: HTMLCanvas
   return <canvas aria-hidden="true" ref={element} className={className} style={style} data-scene-sticker={sticker} />;
 }
 
-function FallbackCover({ slug }: { slug: TemplateSlug }) {
+function FallbackPage({ draft, side, revision }: { draft: SceneProps["draft"]; side: "left" | "right"; revision: number }) {
+  const page = useRef<HTMLCanvasElement>(null);
+  const previous = useRef("");
+  useEffect(() => {
+    const key = revision + pageTextKey(draft, side);
+    if (previous.current === key) return;
+    const frame = requestAnimationFrame(() => {
+      const canvas = page.current;
+      if (!canvas) return;
+      const image = insideArt(draft, side, false);
+      canvas.width = image.width;
+      canvas.height = image.height;
+      canvas.getContext("2d")?.drawImage(image, 0, 0);
+      previous.current = key;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [draft, side, revision]);
+  return <canvas ref={page} aria-hidden="true" />;
+}
+
+function FallbackCover({ slug, gallery, side }: { slug: TemplateSlug; gallery?: boolean; side?: boolean }) {
   const hasExternal = Object.keys(COVER_MANIFEST[slug].maps ?? {}).length > 0;
   const [replacement, setReplacement] = useState<{ slug: TemplateSlug; canvas: HTMLCanvasElement }>();
   useEffect(() => {
-    if (!hasExternal) return;
+    if (!hasExternal || side) return;
     let current = true;
     let upgraded = false;
     void loadCoverPreview(slug).then((preview) => {
@@ -51,7 +72,10 @@ function FallbackCover({ slug }: { slug: TemplateSlug }) {
       setReplacement({ slug, canvas: canvas ?? coverArt(slug).composite });
     }).catch(() => undefined);
     return () => { current = false; };
-  }, [hasExternal, slug]);
+  }, [hasExternal, slug, side]);
+  if (gallery && (side || replacement?.slug !== slug)) {
+    return <div className="gallery-print" style={{ backgroundImage: `var(--preview-${slug})` }} />;
+  }
   if (hasExternal && replacement?.slug !== slug && COVER_PREVIEW_DATA_URI[slug]) {
     return <img src={COVER_PREVIEW_DATA_URI[slug]} alt="" aria-hidden="true" style={{ width: "100%", height: "100%", display: "block", objectFit: "cover" }} />;
   }
@@ -65,12 +89,13 @@ function Fallback({ draft, mode, envelope, open, focusMessage, sealProgress, sel
     setMounted(true);
     const refresh = () => setFontVersion((version) => version + 1);
     document.fonts?.addEventListener("loadingdone", refresh);
+    void loadInsidePreview(draft.template).then((img) => { if (img) refresh(); });
     void loadInsideArt(draft.template).then((img) => { if (img) refresh(); });
     return () => document.fonts?.removeEventListener("loadingdone", refresh);
   }, [draft.template]);
 
-  if (!mounted) return null;
   const gallery = mode === "gallery";
+  if (!mounted && !gallery) return null;
   const packPhase = envelope === "packing" || envelope === "breaking";
   const envelopeVisible = !!envelope && envelope !== "none" && envelope !== "opened";
   const waxPreset = WAX_OPTIONS.find((item) => item.id === draft.wax) ?? WAX_OPTIONS[0];
@@ -91,7 +116,7 @@ function Fallback({ draft, mode, envelope, open, focusMessage, sealProgress, sel
         } as CSSProperties;
         return (
           <div className="scene-fallback-side" key={template.slug} style={style} data-scene-card={template.slug} data-open={open ?? false}>
-            <FallbackCover slug={template.slug} />
+            <FallbackCover slug={template.slug} gallery side />
           </div>
         );
       })}
@@ -100,7 +125,7 @@ function Fallback({ draft, mode, envelope, open, focusMessage, sealProgress, sel
           <div className="scene-fallback-inside" data-scene-paper>
             {open && !envelopeVisible && (
               <>
-                <PaintedCanvas key={fontVersion} image={insideArt(draft, "right", false)} />
+                <FallbackPage draft={draft} side="right" revision={fontVersion} />
                 {draft.stickers.map((sticker) => (
                   <PaintedCanvas
                     key={sticker.id}
@@ -119,9 +144,9 @@ function Fallback({ draft, mode, envelope, open, focusMessage, sealProgress, sel
             )}
           </div>
           <div className="scene-fallback-cover">
-            <div className="scene-fallback-front"><FallbackCover slug={draft.template} /></div>
+            <div className="scene-fallback-front"><FallbackCover slug={draft.template} gallery={gallery} /></div>
             <div className="scene-fallback-left">
-              {open && !envelopeVisible && <PaintedCanvas key={fontVersion} image={insideArt(draft, "left", false)} />}
+              {open && !envelopeVisible && <FallbackPage draft={draft} side="left" revision={fontVersion} />}
             </div>
           </div>
         </div>
@@ -189,12 +214,13 @@ export default function CardScene(props: SceneProps) {
   const [isDragging, setIsDragging] = useState(false);
   const cursorPillRef = useRef<HTMLDivElement>(null);
   const lastHoverProbe = useRef(0);
-  const lastTapTime = useRef(0);
+  const lastTap = useRef<{ time: number; x: number; y: number; slug: TemplateSlug } | null>(null);
   const draggingStickerRef = useRef<string | null>(null);
   const canZoom = !props.envelope || props.envelope === "none" || props.envelope === "opened";
 
   useLayoutEffect(() => {
     latest.current = { ...props, draggingSticker: draggingStickerRef.current };
+    stage.current?.sync();
   }, [props]);
 
   function applyFallbackView(nextScale: number, nextX = fallbackZoom.current.x, nextY = fallbackZoom.current.y) {
@@ -241,18 +267,51 @@ export default function CardScene(props: SceneProps) {
   }
 
   useEffect(() => {
+    if (props.mode !== "gallery") void import("@/lib/writing-fonts").catch(() => undefined);
+  }, [props.mode]);
+
+  useEffect(() => {
+    if (!props.open && canZoom) return preparePaper(props.draft.paper);
+  }, [props.draft.paper, props.open, canZoom]);
+
+  useEffect(() => {
+    // Request only the selected design while the renderer downloads.
+    void loadCoverArt(props.draft.template, "high");
+  }, [props.draft.template]);
+
+  useEffect(() => {
     const element = host.current;
     if (!element) return;
+    let cancelled = false;
     const updateWax = (xPct: number, yPct: number) => {
       const target = root.current?.parentElement ?? root.current;
       target?.style.setProperty("--wax-x", `${xPct}%`);
       target?.style.setProperty("--wax-y", `${yPct}%`);
     };
-    stage.current = createStage(element, () => latest.current, setGpu, (scale) => {
-      setZoom(scale);
-      if (scale === 1 && latest.current.focusMessage) latest.current.onViewReset?.();
-    }, updateWax);
+    void import("@/lib/scene-stage").then(({ createStage }) => {
+      if (cancelled) return;
+      stage.current = createStage(element, () => latest.current, (ready) => {
+        if (cancelled) return;
+        if (ready && stage.current) {
+          const { yaw, pitch } = fallbackRotation.current;
+          if (yaw || pitch) stage.current.rotate(yaw / .29, pitch / .28);
+          const { scale, x, y } = fallbackZoom.current;
+          if (scale > 1 && !latest.current.focusMessage) {
+            stage.current.zoomTo(scale);
+            if (x || y) stage.current.pan(x, y);
+          }
+        }
+        setGpu(ready);
+      }, (scale) => {
+        setZoom(scale);
+        if (scale === 1 && latest.current.focusMessage) latest.current.onViewReset?.();
+      }, updateWax);
+    }).catch(() => {
+      // The interactive CSS book stays available if WebGL or its chunk is unavailable.
+      if (!cancelled) setGpu(false);
+    });
     return () => {
+      cancelled = true;
       stage.current?.destroy();
       stage.current = undefined;
     };
@@ -276,12 +335,12 @@ export default function CardScene(props: SceneProps) {
       if (env && env !== "none" && env !== "opened") return;
       event.preventDefault();
       const factor = Math.exp(-event.deltaY * .0016);
-      if (stage.current) stage.current.zoomBy(factor);
+      if (gpu && stage.current) stage.current.zoomBy(factor);
       else applyFallbackView(fallbackZoom.current.scale * factor);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [gpu]);
 
   useEffect(() => {
     if (gpu || props.envelope !== "packing" && props.envelope !== "breaking") return;
@@ -295,6 +354,7 @@ export default function CardScene(props: SceneProps) {
     touches.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (touches.current.size === 2 && canZoom) {
       const [a, b] = [...touches.current.values()];
+      lastTap.current = null;
       pinchStart.current = { dist: Math.hypot(b.x - a.x, b.y - a.y) || 1, zoom };
       gesture.current = null;
       return;
@@ -397,6 +457,7 @@ export default function CardScene(props: SceneProps) {
       if (draggingStickerRef.current !== active.hit.sticker) {
         draggingStickerRef.current = active.hit.sticker;
         latest.current = { ...latest.current, draggingSticker: active.hit.sticker };
+        stage.current?.sync();
       }
       const p = gpu && stage.current ? stage.current.paperPoint(event.clientX, event.clientY) : fallbackPoint(root, event.clientX, event.clientY);
       if (p) {
@@ -428,11 +489,14 @@ export default function CardScene(props: SceneProps) {
     if (!active || active.id !== event.pointerId) return;
     gesture.current = null;
     setIsDragging(false);
+    const previous = lastTap.current;
+    lastTap.current = null;
     if (active.panning) return;
     if (active.hit.sticker) {
       if (draggingStickerRef.current) {
         draggingStickerRef.current = null;
         latest.current = { ...latest.current, draggingSticker: null };
+        stage.current?.sync();
       }
       if (active.moved) props.onStickerCommit?.();
       return;
@@ -446,9 +510,11 @@ export default function CardScene(props: SceneProps) {
     }
     if (cancelled || !active.hit.slug) return;
     if (active.hit.slug === props.draft.template) {
-      const now = performance.now();
-      if (canZoom && now - lastTapTime.current < 270) {
-        lastTapTime.current = 0;
+      // A fast first tap is never a double tap. Use input timestamps so queued
+      // events separated in real time stay separate even after a long frame.
+      const { timeStamp: time, clientX: x, clientY: y } = event;
+      if (canZoom && previous?.slug === active.hit.slug && time - previous.time < 270 &&
+          Math.hypot(x - previous.x, y - previous.y) <= 32) {
         if (zoom > 1.15) {
           playZoomDetentSound(false);
           resetView();
@@ -458,7 +524,7 @@ export default function CardScene(props: SceneProps) {
         }
         return;
       }
-      lastTapTime.current = now;
+      lastTap.current = { time, x, y, slug: active.hit.slug };
       if (props.mode === "editor" && props.open && (active.hit.area === "left" || active.hit.area === "right") && props.onPageClick) {
         props.onPageClick(active.hit.area);
       } else {

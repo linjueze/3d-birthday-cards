@@ -1,11 +1,11 @@
+import { drawingCanvas } from "./drawing-canvas";
 import * as THREE from "three";
 import {
-  COVER_MANIFEST, coverArt, getInitialCoverBase, insideArt, insideEmblemArt, isFullCoverBaseCached,
-  linerArt, loadCoverArt, loadCoverBase, loadCoverPreview, loadInsideArt, loadInsidePreview, paperMaps,
-  placeholderCoverArt, STICKER_BASE_SIZE, stickerArt,
+  insideEmblemArt, linerArt, paperMaps, placeholderCoverArt, STICKER_BASE_SIZE, stickerArt,
 } from "./art";
-import { TEMPLATES, WAX_OPTIONS, type CardDraft, type PaperId, type TemplateSlug, type WaxId } from "./cards";
+import { TEMPLATES, WAX_OPTIONS, type PaperId, type TemplateSlug, type WaxId } from "./cards";
 import { createCoverLivingFX, createFoilSheen } from "./scene-fx";
+import type { ModelDraft, PrintLayer } from "./scene-layout";
 import { balloonFoil, sculptCover } from "./cover-relief";
 
 export const CARD_WIDTH = 3.12;
@@ -46,35 +46,39 @@ function studioMaterial(options: THREE.MeshPhysicalMaterialParameters) {
 }
 
 function heightNormal(source: HTMLCanvasElement, strength: number, channel = 0) {
-  const size = document.createElement("canvas");
+  const size = drawingCanvas();
   size.width = 512;
   size.height = 682;
-  const context = size.getContext("2d")!;
+  const context = size.getContext("2d", { willReadFrequently: true })!;
   context.drawImage(source, 0, 0, size.width, size.height);
   const original = context.getImageData(0, 0, size.width, size.height).data;
   const output = context.createImageData(size.width, size.height);
   const w = size.width;
   const h = size.height;
-  const sample = (r: number, c: number) => original[(r * w + c) * 4 + channel];
+  const stride = w * 4;
+  const pixels = output.data;
   for (let row = 0; row < h; row++) {
-    const rM1 = Math.max(0, row - 1);
-    const rP1 = Math.min(h - 1, row + 1);
-    const rM2 = Math.max(0, row - 2);
-    const rP2 = Math.min(h - 1, row + 2);
+    const start = row * stride;
+    const end = start + stride - 4;
+    const rM1 = Math.max(0, row - 1) * stride;
+    const rP1 = Math.min(h - 1, row + 1) * stride;
+    const rM2 = Math.max(0, row - 2) * stride;
+    const rP2 = Math.min(h - 1, row + 2) * stride;
     for (let col = 0; col < w; col++) {
-      const cM1 = Math.max(0, col - 1);
-      const cP1 = Math.min(w - 1, col + 1);
-      const cM2 = Math.max(0, col - 2);
-      const cP2 = Math.min(w - 1, col + 2);
+      const index = start + 4 * col;
+      const offset = 4 * col + channel;
+      const cM1 = Math.max(start, index - 4) + channel;
+      const cP1 = Math.min(end, index + 4) + channel;
+      const cM2 = Math.max(start, index - 8) + channel;
+      const cP2 = Math.min(end, index + 8) + channel;
       // Blend sharp 1px letterpress edge bite with smooth 2px sculptural curvature
-      const dx = ((sample(row, cP1) - sample(row, cM1)) * .7 + (sample(row, cP2) - sample(row, cM2)) * .3) * strength / 255;
-      const dy = ((sample(rP1, col) - sample(rM1, col)) * .7 + (sample(rP2, col) - sample(rM2, col)) * .3) * strength / 255;
-      const normalLength = Math.hypot(dx, dy, 1);
-      const index = (row * w + col) * 4;
-      output.data[index] = 128 - dx / normalLength * 127;
-      output.data[index + 1] = 128 + dy / normalLength * 127;
-      output.data[index + 2] = 128 + 127 / normalLength;
-      output.data[index + 3] = 255;
+      const dx = ((original[cP1] - original[cM1]) * .7 + (original[cP2] - original[cM2]) * .3) * strength / 255;
+      const dy = ((original[rP1 + offset] - original[rM1 + offset]) * .7 + (original[rP2 + offset] - original[rM2 + offset]) * .3) * strength / 255;
+      const normalLength = Math.sqrt(dx * dx + dy * dy + 1);
+      pixels[index] = 128 - dx / normalLength * 127;
+      pixels[index + 1] = 128 + dy / normalLength * 127;
+      pixels[index + 2] = 128 + 127 / normalLength;
+      pixels[index + 3] = 255;
     }
   }
   context.putImageData(output, 0, 0);
@@ -88,20 +92,20 @@ function heightNormal(source: HTMLCanvasElement, strength: number, channel = 0) 
 function buildReliefDisplacement(source: HTMLCanvasElement, illustration: HTMLCanvasElement, slug: TemplateSlug) {
   const w = 256;
   const h = 342;
-  const dispCanvas = document.createElement("canvas");
+  const dispCanvas = drawingCanvas();
   dispCanvas.width = w;
   dispCanvas.height = h;
-  const dCtx = dispCanvas.getContext("2d")!;
+  const dCtx = dispCanvas.getContext("2d", { willReadFrequently: true })!;
   dCtx.filter = "blur(2.4px)";
   dCtx.drawImage(source, 0, 0, w, h);
   dCtx.filter = "none";
 
   // Mask displacement & AO shadow strictly to the actual foreground illustration alpha (relief.webp)
   // so outer mat-board frames, arch walls, and borders can NEVER produce stray vertical shadow bars!
-  const maskCanvas = document.createElement("canvas");
+  const maskCanvas = drawingCanvas();
   maskCanvas.width = w;
   maskCanvas.height = h;
-  const mCtx = maskCanvas.getContext("2d")!;
+  const mCtx = maskCanvas.getContext("2d", { willReadFrequently: true })!;
   mCtx.filter = "blur(2px)";
   mCtx.drawImage(illustration, 0, 0, w, h);
   mCtx.filter = "none";
@@ -127,10 +131,10 @@ function buildReliefDisplacement(source: HTMLCanvasElement, illustration: HTMLCa
   }
   dCtx.putImageData(dispImg, 0, 0);
 
-  const aoCanvas = document.createElement("canvas");
+  const aoCanvas = drawingCanvas();
   aoCanvas.width = w;
   aoCanvas.height = h;
-  const aCtx = aoCanvas.getContext("2d")!;
+  const aCtx = aoCanvas.getContext("2d", { willReadFrequently: true })!;
   aCtx.filter = "blur(5.5px)";
   aCtx.drawImage(dispCanvas, 3, 5, w, h);
   aCtx.filter = "none";
@@ -159,7 +163,7 @@ function buildReliefDisplacement(source: HTMLCanvasElement, illustration: HTMLCa
 
 /** Vertical letterpress hinge score-line texture subtle along the spine edge of the front cover. */
 function scoreLineTexture() {
-  const c = document.createElement("canvas");
+  const c = drawingCanvas();
   c.width = 32;
   c.height = 64;
   const ctx = c.getContext("2d")!;
@@ -204,15 +208,12 @@ const RELIEF_DISP_SCALE = .050;
 
 export function buildBook(
   slug: TemplateSlug,
-  draft: CardDraft,
+  draft: ModelDraft,
   allMaps: ScenePaperMaps,
-  onMaterialChange: () => void,
-  isPriority = true,
   metalEnv?: THREE.Texture,
 ) {
   const template = TEMPLATES.find((item) => item.slug === slug)!;
-  const hasExternalMaps = Object.keys(COVER_MANIFEST[slug].maps ?? {}).length > 0;
-  const artwork = hasExternalMaps ? placeholderCoverArt(slug) : coverArt(slug);
+  const artwork = placeholderCoverArt(slug);
   const root = new THREE.Group();
   const hinge = new THREE.Group();
   hinge.position.set(-HALF_CARD, 0, COVER_CENTER);
@@ -248,12 +249,12 @@ export function buildBook(
 
   // Frame 0: Paint the inline 240x320 NEW illustrated cover (or cached full-res base.webp) immediately —
   // matte cotton paper stays free of envMap glare so light cream covers keep 100% rich illustration contrast!
-  const initialBase = hasExternalMaps ? getInitialCoverBase(slug) : artwork.base;
+  const initialBase = artwork.base;
   const exterior = studioMaterial({
     map: imageTexture(initialBase),
     roughness: .86,
   });
-  let reliefNormal: THREE.CanvasTexture | null = hasExternalMaps ? null : heightNormal(artwork.height, .78);
+  let reliefNormal: THREE.CanvasTexture | null = null;
   let reliefDispTex: THREE.CanvasTexture | null = null;
   const reliefShadowMat = new THREE.MeshBasicMaterial({
     transparent: true,
@@ -292,63 +293,53 @@ export function buildBook(
   scoreLine.position.set(.082, 0, CARD_DEPTH / 2 + .0025);
   scoreLine.renderOrder = 1;
 
-  let active = true;
-  let fullBaseApplied = !hasExternalMaps || isFullCoverBaseCached(slug);
-  if (hasExternalMaps) {
-    const priority = isPriority ? "high" : "low";
-    if (!fullBaseApplied) {
-      void loadCoverPreview(slug).then((previewCanvas) => {
-        if (!active || fullBaseApplied || !previewCanvas) return;
-        replaceMap(exterior, previewCanvas);
-        onMaterialChange();
-      }).catch(() => undefined);
+  let fullBaseApplied = false;
+  let printed = false;
+  function applyPrint(layer: PrintLayer, images: HTMLCanvasElement[]) {
+    const [print, foilPrint, height, base] = images;
+    if (layer === "left" || layer === "right") {
+      replaceMap(layer === "left" ? leftMaterial : rightMaterial, print);
+      return;
     }
-    void loadCoverBase(slug, priority).then((baseCanvas) => {
-      if (!active || !baseCanvas) return;
-      fullBaseApplied = true;
-      replaceMap(exterior, baseCanvas);
-      onMaterialChange();
-    }).catch(() => undefined);
-    void loadCoverArt(slug, priority).then((replacement) => {
-      if (!active) return;
-      fullBaseApplied = true;
-      replaceMap(exterior, replacement.base);
-      replaceMap(relief, replacement.illustration);
-      replaceMap(foil, slug === "teddy-birthday" ? balloonFoil(replacement.foil, replacement.base) : replacement.foil);
-      foilSheen.setMap(foil.map!);
-      if (replacement.height !== artwork.height) {
-        reliefNormal?.dispose();
-        reliefDispTex?.dispose();
-        reliefShadowMat.map?.dispose();
+    if (layer === "preview" || layer === "base") {
+      if (layer === "preview" && fullBaseApplied) return;
+      printed = true;
+      fullBaseApplied = layer === "base";
+      replaceMap(exterior, print);
+      return;
+    }
+    replaceMap(relief, print);
+    replaceMap(foil, slug === "teddy-birthday" ? balloonFoil(foilPrint, base) : foilPrint);
+    foilSheen.setMap(foil.map!);
+    reliefNormal?.dispose();
+    reliefDispTex?.dispose();
+    reliefShadowMat.map?.dispose();
 
-        reliefNormal = heightNormal(replacement.height, .92);
-        relief.normalMap = foil.normalMap = reliefNormal;
-        if (isSculptedTrio) {
-          const surface = sculptCover(slug, replacement.height, CARD_WIDTH, CARD_HEIGHT, RELIEF_DISP_SCALE);
-          surfaceDepth = surface.depth;
-          for (const layer of [panel, illustration, gilding, foilSheen.mesh]) {
-            layer.geometry.dispose();
-            layer.geometry = layer === gilding ? surface.foilGeometry : surface.geometry;
-          }
-          exterior.vertexColors = relief.vertexColors = foil.vertexColors = true;
-          exterior.needsUpdate = true;
-          reliefShadow.visible = false;
-          scoreLine.position.z = CARD_DEPTH / 2 + surface.depth(scoreLine.position.x - HALF_CARD, 0) + .0025;
-        } else {
-          const sculpted = buildReliefDisplacement(replacement.height, replacement.illustration, slug);
-          reliefDispTex = sculpted.displacement;
-          relief.displacementMap = foil.displacementMap = reliefDispTex;
-          relief.displacementScale = foil.displacementScale = RELIEF_DISP_SCALE;
-          foil.displacementBias = .0035;
-          foilSheen.setHeightMap(reliefDispTex, RELIEF_DISP_SCALE);
-          reliefShadowMat.map = sculpted.aoShadow;
-          reliefShadowMat.opacity = 1;
-          reliefShadowMat.needsUpdate = true;
-        }
-        relief.needsUpdate = foil.needsUpdate = true;
+    reliefNormal = heightNormal(height, .92);
+    relief.normalMap = foil.normalMap = reliefNormal;
+    if (isSculptedTrio) {
+      const surface = sculptCover(slug, height, CARD_WIDTH, CARD_HEIGHT, RELIEF_DISP_SCALE);
+      surfaceDepth = surface.depth;
+      for (const layer of [panel, illustration, gilding, foilSheen.mesh]) {
+        layer.geometry.dispose();
+        layer.geometry = layer === gilding ? surface.foilGeometry : surface.geometry;
       }
-      onMaterialChange();
-    }).catch(() => undefined);
+      exterior.vertexColors = relief.vertexColors = foil.vertexColors = true;
+      exterior.needsUpdate = true;
+      reliefShadow.visible = false;
+      scoreLine.position.z = CARD_DEPTH / 2 + surface.depth(scoreLine.position.x - HALF_CARD, 0) + .0025;
+    } else {
+      const sculpted = buildReliefDisplacement(height, print, slug);
+      reliefDispTex = sculpted.displacement;
+      relief.displacementMap = foil.displacementMap = reliefDispTex;
+      relief.displacementScale = foil.displacementScale = RELIEF_DISP_SCALE;
+      foil.displacementBias = .0035;
+      foilSheen.setHeightMap(reliefDispTex, RELIEF_DISP_SCALE);
+      reliefShadowMat.map = sculpted.aoShadow;
+      reliefShadowMat.opacity = 1;
+      reliefShadowMat.needsUpdate = true;
+    }
+    relief.needsUpdate = foil.needsUpdate = true;
   }
   const panel = cardPlane(exterior, HALF_CARD, CARD_DEPTH / 2 + .001);
   const reliefShadow = cardPlane(reliefShadowMat, HALF_CARD, CARD_DEPTH / 2 + .0035);
@@ -381,11 +372,10 @@ export function buildBook(
     currentSpotDim = dim;
     syncExteriorTint();
   }
-  const leftMaterial = studioMaterial({ map: imageTexture(insideArt({ ...draft, template: slug }, "left", false, false)) });
-  const rightMaterial = studioMaterial({ map: imageTexture(insideArt({ ...draft, template: slug }, "right", false)) });
-  const baseEmblem = insideEmblemArt({ ...draft, template: slug });
+  const leftMaterial = studioMaterial({});
+  const rightMaterial = studioMaterial({});
   const emblemMaterial = studioMaterial({
-    map: imageTexture(baseEmblem), normalMap: heightNormal(baseEmblem, .7, 3), normalScale: new THREE.Vector2(.33, .33),
+    normalScale: new THREE.Vector2(.33, .33),
     transparent: true, alphaTest: .025, depthWrite: false, roughness: .71, clearcoat: .19,
   });
   const leftInner = cardPlane(leftMaterial, HALF_CARD, -CARD_DEPTH / 2 - .002, true);
@@ -408,7 +398,7 @@ export function buildBook(
   selection.visible = false;
   stickerGroup.add(selection);
   const stickers = new Map<string, {
-    type: CardDraft["stickers"][number]["type"];
+    type: ModelDraft["stickers"][number]["type"];
     mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshPhysicalMaterial>;
     baseX: number;
     baseY: number;
@@ -418,7 +408,7 @@ export function buildBook(
   }>();
   let stickersInitialized = false;
 
-  function updateStickers(updated: CardDraft["stickers"], selected: string | null | undefined) {
+  function updateStickers(updated: ModelDraft["stickers"], selected: string | null | undefined) {
     for (const [id, entry] of stickers) {
       if (updated.some((item) => item.id === id && item.type === entry.type)) continue;
       entry.mesh.removeFromParent();
@@ -474,35 +464,16 @@ export function buildBook(
   }
 
   let paper: PaperId;
-  let latestDraft: CardDraft = themedDraft;
-  let leftKey = JSON.stringify([themedDraft.paper, themedDraft.birthday, themedDraft.motto ?? ""]);
-  let rightKey = JSON.stringify([themedDraft.paper, themedDraft.recipient, themedDraft.message, themedDraft.sender, themedDraft.font, themedDraft.ink ?? "sepia"]);
+  let latestDraft: ModelDraft = themedDraft;
   let stickersKey = "";
+  let interiorReady = false;
+  let emblemPaper: PaperId | undefined;
+  let latestSelection: string | null | undefined;
 
-  let fullInsideApplied = false;
-  void loadInsidePreview(slug).then((previewImg) => {
-    if (!active || fullInsideApplied || !previewImg) return;
-    replaceMap(leftMaterial, insideArt({ ...latestDraft, template: slug }, "left", false, false));
-    onMaterialChange();
-  }).catch(() => undefined);
-
-  void loadInsideArt(slug).then((img) => {
-    if (!active || !img) return;
-    fullInsideApplied = true;
-    replaceMap(leftMaterial, insideArt({ ...latestDraft, template: slug }, "left", false, false));
-    onMaterialChange();
-  }).catch(() => undefined);
-
-  function update(next: CardDraft, selected?: string | null) {
+  function update(next: ModelDraft, selected?: string | null) {
     latestDraft = { ...next, template: slug };
+    latestSelection = selected;
     if (paper !== next.paper) {
-      if (paper !== undefined) {
-        const emblem = insideEmblemArt(latestDraft);
-        emblemMaterial.map!.image = emblem;
-        emblemMaterial.map!.needsUpdate = true;
-        emblemMaterial.normalMap!.dispose();
-        emblemMaterial.normalMap = heightNormal(emblem, .7, 3);
-      }
       paper = next.paper;
       const maps = allMaps.get(paper)!;
       for (const material of [exterior, backing, leftMaterial, rightMaterial]) {
@@ -523,31 +494,33 @@ export function buildBook(
       syncExteriorTint();
       backing.color.set(template.color).multiply(new THREE.Color(paper === "kraft" ? "#ecd6b6" : "#ffffff"));
     }
-    const nextLeftKey = JSON.stringify([latestDraft.paper, latestDraft.birthday, latestDraft.motto ?? ""]);
-    if (nextLeftKey !== leftKey) {
-      leftKey = nextLeftKey;
-      replaceMap(leftMaterial, insideArt(latestDraft, "left", false, false));
-    }
-    const nextRightKey = JSON.stringify([latestDraft.paper, latestDraft.recipient, latestDraft.message, latestDraft.sender, latestDraft.font, latestDraft.ink ?? "sepia"]);
-    if (nextRightKey !== rightKey) {
-      rightKey = nextRightKey;
-      replaceMap(rightMaterial, insideArt(latestDraft, "right", false));
-    }
-    const nextStickersKey = JSON.stringify([latestDraft.stickers, selected]);
-    if (nextStickersKey !== stickersKey) {
-      stickersKey = nextStickersKey;
-      updateStickers(latestDraft.stickers, selected);
-    }
+    if (interiorReady) updateInterior();
   }
 
-  function refreshText(next: CardDraft) {
-    // Face fonts can finish loading after the initial paint.
-    leftKey = "";
-    rightKey = "";
-    update(next);
+  function updateInterior() {
+    if (emblemPaper !== paper) {
+      emblemPaper = paper;
+      const emblem = insideEmblemArt(latestDraft);
+      replaceMap(emblemMaterial, emblem);
+      emblemMaterial.normalMap?.dispose();
+      emblemMaterial.normalMap = heightNormal(emblem, .7, 3);
+    }
+    const nextStickersKey = JSON.stringify([latestDraft.stickers, latestSelection]);
+    if (nextStickersKey !== stickersKey) {
+      stickersKey = nextStickersKey;
+      updateStickers(latestDraft.stickers, latestSelection);
+    }
   }
 
   function animate(elapsed: number, yaw: number, pitch: number, openFraction: number, reduced: boolean, draggingStickerId?: string | null) {
+    const showInside = openFraction > .001;
+    if (showInside && !interiorReady) {
+      interiorReady = true;
+      updateInterior();
+    }
+    leftInner.visible = leftEmblem.visible = rightInner.visible = showInside;
+    panel.visible = illustration.visible = gilding.visible = scoreLine.visible = openFraction < .998;
+    reliefShadow.visible = !!reliefShadowMat.map && openFraction < .36;
     const disp = reliefDispTex ? RELIEF_DISP_SCALE * Math.max(0, 1 - openFraction * 2.2) : 0;
     if (relief.displacementScale !== disp) {
       relief.displacementScale = disp;
@@ -559,6 +532,9 @@ export function buildBook(
     }
     foilSheen.update(elapsed, yaw, pitch, openFraction, reduced);
     livingFX.update(elapsed, openFraction, reduced);
+    if (!reliefNormal) {
+      illustration.visible = gilding.visible = foilSheen.mesh.visible = false;
+    }
     if (stickers.size) {
       const now = performance.now();
       for (const [id, entry] of stickers) {
@@ -585,11 +561,15 @@ export function buildBook(
   }
 
   update({ ...draft, template: slug });
-  return { slug, root, hinge, stickerGroup, leftInner, rightInner, targets: [panel, leftInner, rightInner, backBoard], update, refreshText, animate, setSpotlight, deactivate: () => { active = false; } };
+  return {
+    slug, root, hinge, stickerGroup, leftInner, rightInner, panel, update, applyPrint, animate, setSpotlight,
+    get printed() { return printed; },
+    get hasPages() { return !!leftMaterial.map && !!rightMaterial.map; },
+  };
 }
 
 function selectionTexture() {
-  const canvas = document.createElement("canvas");
+  const canvas = drawingCanvas();
   canvas.width = canvas.height = 128;
   const context = canvas.getContext("2d")!;
   context.strokeStyle = "#a58045";
@@ -608,7 +588,7 @@ function selectionTexture() {
 }
 
 export function createShadow(opacity = .23) {
-  const canvas = document.createElement("canvas");
+  const canvas = drawingCanvas();
   canvas.width = canvas.height = 128;
   const context = canvas.getContext("2d")!;
   const gradient = context.createRadialGradient(64, 64, 6, 64, 64, 64);

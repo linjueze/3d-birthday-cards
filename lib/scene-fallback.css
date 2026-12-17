@@ -50,6 +50,21 @@
   opacity: 0;
   pointer-events: none;
 }
+.gallery-print { width: 100%; height: 100%; background-size: cover; }
+.gallery-scene .scene-fallback-front,
+.gallery-scene .scene-fallback-side { filter: brightness(.925); }
+/* Match the orthographic 3D framing so the interactive first paint stays in place. */
+.gallery-scene .scene-fallback { perspective: none; overflow: hidden; }
+.gallery-scene .scene-fallback-book[data-open="false"] {
+  transform: translate(calc(-48.72% + var(--fallback-pan-x, 0px)), calc(-50.96% + var(--fallback-pan-y, 0px))) scale(var(--fallback-zoom, 1)) rotate(1.43deg) rotateX(var(--fallback-x, 3deg)) rotateY(var(--fallback-y, -4.5deg));
+}
+.gallery-scene .scene-fallback-side {
+  transform: translate(-50%, -50%) translate(calc(var(--slot-x) * var(--page-width) * var(--side-spread, 1) / 3.12), calc(-1 * var(--slot-y) * var(--page-width) / 3.12))
+    rotate(calc(-1 * var(--slot-roll))) rotateY(var(--slot-yaw)) scale(var(--slot-scale));
+}
+@container (width < 500px) or (aspect-ratio < 117/100) {
+  .gallery-scene .scene-fallback { --side-spread: .86; }
+}
 .scene-fallback-book {
   z-index: 800;
   perspective: 64rem;

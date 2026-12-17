@@ -1,3 +1,4 @@
+import { drawingCanvas } from "./drawing-canvas";
 import * as THREE from "three";
 import type { TemplateSlug } from "./cards";
 
@@ -7,7 +8,7 @@ type SculptedCover = "teddy-birthday" | "sakura-mail" | "atelier-tea";
 const heartBalloon = "M520 425 C497 397 474 369 474 340 C474 290 528 276 555 321 C602 295 639 346 599 388 Q571 414 520 425Z";
 
 export function balloonFoil(foil: HTMLCanvasElement, base: HTMLCanvasElement) {
-  const layer = document.createElement("canvas");
+  const layer = drawingCanvas();
   layer.width = foil.width;
   layer.height = foil.height;
   const ctx = layer.getContext("2d")!;
@@ -118,7 +119,7 @@ export function sculptCover(slug: SculptedCover, source: HTMLCanvasElement, widt
   const cols = 144, rows = 192, stride = cols + 1;
   const geometry = new THREE.PlaneGeometry(width, height, cols, rows);
   const position = geometry.getAttribute("position");
-  const field = document.createElement("canvas");
+  const field = drawingCanvas();
   field.width = stride;
   field.height = rows + 1;
   const ctx = field.getContext("2d", { willReadFrequently: true })!;

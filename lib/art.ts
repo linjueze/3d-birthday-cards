@@ -175,15 +175,6 @@ export function loadCoverPreview(slug: TemplateSlug): Promise<HTMLCanvasElement 
   return promise;
 }
 
-// Pre-decode all 4 tiny inline WebP cover & inside previews (~3-5ms total, zero network) right at
-// module load so they are already sitting in memory synchronously when the 3D scene mounts.
-if (typeof window !== "undefined") {
-  for (const slug of Object.keys(COVER_PREVIEW_DATA_URI) as TemplateSlug[]) {
-    void loadCoverPreview(slug);
-    void loadInsidePreview(slug);
-  }
-}
-
 export function getInitialCoverBase(slug: TemplateSlug): HTMLCanvasElement {
   return cachedBase.get(slug) ?? previewCanvases.get(slug) ?? placeholderCoverArt(slug).base;
 }
@@ -236,10 +227,10 @@ export function coverArt(slug: TemplateSlug): CoverArt {
   return artwork;
 }
 
-async function renderExternalLayer(url: string, priority: "high" | "low" | "auto" = "auto") {
+async function renderExternalLayer(url: string, priority: "high" | "low" | "auto" = "auto", readPixels = false) {
   const image = await decodeImage(url, priority);
   if (!image) return undefined;
-  const { canvas, ctx } = surface();
+  const { canvas, ctx } = surface(ART_WIDTH, ART_HEIGHT, readPixels ? { willReadFrequently: true } : undefined);
   ctx.drawImage(image, 0, 0, ART_WIDTH, ART_HEIGHT);
   return canvas;
 }
@@ -261,7 +252,6 @@ export function loadCoverBase(slug: TemplateSlug, priority: "high" | "low" | "au
 }
 
 export function loadCoverArt(slug: TemplateSlug, priority: "high" | "low" | "auto" = "auto"): Promise<CoverArt> {
-  void loadInsideArt(slug);
   const manifest = COVER_MANIFEST[slug];
   const maps = manifest.maps ?? {};
   if (!Object.keys(maps).length) return Promise.resolve(manifest.procedural(slug));
@@ -271,9 +261,9 @@ export function loadCoverArt(slug: TemplateSlug, priority: "high" | "low" | "aut
   // Fetch all full-resolution PBR layers in parallel (zero waterfall, deduplicated base.webp).
   const result = Promise.all([
     loadCoverBase(slug, priority === "low" ? "low" : "high"),
-    maps.illustration ? renderExternalLayer(maps.illustration, priority) : Promise.resolve(undefined),
+    maps.illustration ? renderExternalLayer(maps.illustration, priority, true) : Promise.resolve(undefined),
     maps.foil ? renderExternalLayer(maps.foil, priority) : Promise.resolve(undefined),
-    maps.height ? renderExternalLayer(maps.height, "low") : Promise.resolve(undefined),
+    maps.height ? renderExternalLayer(maps.height, "low", true) : Promise.resolve(undefined),
   ]).then(([baseMap, reliefMap, foilMap, heightMap]) => {
     const fallback = !baseMap ? manifest.procedural(slug) : placeholderCoverArt(slug);
     const base = baseMap ?? fallback.base;
@@ -332,6 +322,21 @@ export function paperMaps(id: PaperId) {
 }
 
 const paperCache = new Map<string, HTMLCanvasElement>();
+
+// Paint exactly the same fibres before the first flip when there is spare time.
+// Leave busy frames alone. A tap can always request either side synchronously.
+export function preparePaper(paper: PaperId) {
+  if (!window.requestIdleCallback) return;
+  const sides = (["right", "left"] as const).filter((side) => !paperCache.has(`${paper}-${side}`));
+  if (!sides.length) return;
+  let idle = window.requestIdleCallback(prepare);
+  function prepare(deadline: IdleDeadline) {
+    if (deadline.timeRemaining() < 6 || document.hidden) return;
+    interiorPaper(paper, sides.shift()!);
+    if (sides.length) idle = window.requestIdleCallback(prepare);
+  }
+  return () => window.cancelIdleCallback(idle);
+}
 
 function interiorPaper(id: PaperId, side: "left" | "right") {
   const key = `${id}-${side}`;
@@ -436,7 +441,7 @@ function dateStamp(ctx: CanvasRenderingContext2D, date: string, color: string) {
   ctx.restore();
 }
 
-function drawEmblem(ctx: CanvasRenderingContext2D, draft: CardDraft) {
+function drawEmblem(ctx: CanvasRenderingContext2D, draft: Pick<CardDraft, "paper">) {
   const metallic = gold(ctx, 64, 960);
   ctx.save();
   ctx.lineCap = "round";
@@ -457,8 +462,9 @@ function drawEmblem(ctx: CanvasRenderingContext2D, draft: CardDraft) {
   ctx.restore();
 }
 
-export function insideEmblemArt(draft: CardDraft) {
-  const { canvas, ctx } = surface();
+export function insideEmblemArt(draft: Pick<CardDraft, "paper">) {
+  // The alpha channel feeds a CPU normal map. Avoid waiting on a GPU readback.
+  const { canvas, ctx } = surface(ART_WIDTH, ART_HEIGHT, { willReadFrequently: true });
   drawEmblem(ctx, draft);
   return canvas;
 }
@@ -519,7 +525,7 @@ function insideLeft(ctx: CanvasRenderingContext2D, draft: CardDraft, includeEmbl
   ctx.fillStyle = draft.paper === "kraft" ? "#63412c" : "#8f6f46";
   ctx.textAlign = "center";
   ctx.font = hasCjkMotto
-    ? '28px "Noto Serif SC", "Songti SC", Georgia, serif'
+    ? '28px "Birthday Serif", "Noto Serif SC", "Songti SC", Georgia, serif'
     : 'italic 33px "Cormorant Garamond", Georgia, serif';
   ctx.fillText(mottoText, 384, 782, 560);
   ctx.restore();
@@ -537,9 +543,9 @@ function insideLeft(ctx: CanvasRenderingContext2D, draft: CardDraft, includeEmbl
 }
 
 const fontFamily: Record<FontId, string> = {
-  "long-cang": '"Long Cang", "KaiTi", "STKaiti", cursive',
-  caveat: '"Caveat", "Segoe Print", "Long Cang", "KaiTi", cursive',
-  serif: '"Noto Serif SC", "Songti SC", "SimSun", Georgia, serif',
+  "long-cang": '"Birthday Brush", "Long Cang", "KaiTi", "STKaiti", cursive',
+  caveat: '"Caveat", "Segoe Print", "Birthday Brush", "Long Cang", "KaiTi", cursive',
+  serif: '"Birthday Serif", "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif',
 };
 
 function wrapText(ctx: CanvasRenderingContext2D, text: string, width: number) {
@@ -627,6 +633,13 @@ function insideRight(ctx: CanvasRenderingContext2D, draft: CardDraft, includeSti
   }
 }
 
+export function pageTextKey(draft: CardDraft, side: "left" | "right") {
+  const { template, paper, birthday, motto, recipient, message, sender, font, ink } = draft;
+  return JSON.stringify(side === "left"
+    ? [template, paper, birthday, motto]
+    : [template, paper, recipient, message, sender, font, ink]);
+}
+
 export function insideArt(draft: CardDraft, side: "left" | "right", includeStickers = true, includeEmblem = true) {
   const { canvas, ctx } = surface();
   ctx.drawImage(interiorPaper(draft.paper, side), 0, 0);
@@ -683,7 +696,7 @@ export function renderKeepsakeCard(draft: CardDraft): HTMLCanvasElement {
   // Subtle stationery footer mark
   ctx.save();
   ctx.fillStyle = "rgba(122, 99, 86, 0.65)";
-  ctx.font = '20px "Cormorant Garamond", "Noto Serif SC", Georgia, serif';
+  ctx.font = '20px "Cormorant Garamond", "Birthday Serif", "Noto Serif SC", Georgia, serif';
   ctx.textAlign = "center";
   ctx.fillText("Birthday Cards · 生日信", width / 2, startY + pageH + 58);
   ctx.restore();
@@ -738,7 +751,7 @@ export function renderVerticalKeepsakeCard(draft: CardDraft, coverCanvas?: HTMLC
   ctx.fillStyle = "#8a6d49";
   ctx.textAlign = "center";
   ctx.font = hasCjk
-    ? '26px "Noto Serif SC", "Songti SC", Georgia, serif'
+    ? '26px "Birthday Serif", "Noto Serif SC", "Songti SC", Georgia, serif'
     : 'italic 30px "Cormorant Garamond", Georgia, serif';
   ctx.fillText(mottoText, width / 2, coverY + coverH + 56, width - 160);
   ctx.restore();
@@ -762,7 +775,7 @@ export function renderVerticalKeepsakeCard(draft: CardDraft, coverCanvas?: HTMLC
   // Footer caption
   ctx.save();
   ctx.fillStyle = "rgba(122, 99, 86, 0.7)";
-  ctx.font = '21px "Cormorant Garamond", "Noto Serif SC", Georgia, serif';
+  ctx.font = '21px "Cormorant Garamond", "Birthday Serif", "Noto Serif SC", Georgia, serif';
   ctx.textAlign = "center";
   const footerText = draft.birthday
     ? `Birthday Cards · ${draft.birthday.replaceAll("-", ".")}`

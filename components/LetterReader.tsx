@@ -223,7 +223,7 @@ export default function LetterReader() {
           <div className={styles.stage}>
             <Stars className={styles.stardust} />
             {burst && <Stars className={styles.stardust} burst />}
-            <CardScene
+            {loaded && <CardScene
               className={styles.cardScene}
               draft={draft}
               mode="letter"
@@ -233,7 +233,7 @@ export default function LetterReader() {
               onViewReset={() => setFocusMessage(false)}
               onToggle={toggleCard}
               onReady={extractionComplete}
-            />
+            />}
             {loaded && scene === "sealed" && !locked && (
               <button
                 type="button"

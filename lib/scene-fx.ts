@@ -1,8 +1,9 @@
+import { drawingCanvas } from "./drawing-canvas";
 import * as THREE from "three";
 import type { TemplateSlug } from "./cards";
 
 function makeCanvas(size: number, draw: (ctx: CanvasRenderingContext2D, s: number) => void) {
-  const canvas = document.createElement("canvas");
+  const canvas = drawingCanvas();
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;
   draw(ctx, size);
@@ -84,7 +85,7 @@ function starSprite() {
 }
 
 function cometSprite() {
-  const canvas = document.createElement("canvas");
+  const canvas = drawingCanvas();
   canvas.width = 256;
   canvas.height = 64;
   const ctx = canvas.getContext("2d")!;
